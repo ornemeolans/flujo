@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { getAll, getAllRaw, applyRemote, changesSince, put, remove, wipeLocal } from '@/db'
+import { getAll, getAllRaw, applyRemote, changesSince, put, remove, wipeLocal, exportAllData, importAllData, STORES } from '@/db'
 import { useStore, selectors, tnaForDate, migrateSavings, planYields } from '@/store'
 import { buildDemoData, isDemoId } from '@/demo'
 import { localISO } from '@shared/dates'
@@ -71,6 +71,27 @@ describe('rendimientos diarios', () => {
     const income = useStore.getState().transactions.find(t => !t.isYield && t.walletId === 'w-app')!
     await useStore.getState().deleteTransaction(income.id)
     expect(useStore.getState().transactions.filter(t => t.isYield && t.walletId === 'w-app')).toEqual([])
+  })
+})
+
+describe('gastos divididos con amigos', () => {
+  const split = { name: 'Asado', date: '2026-11-29', people: [{ id: 'a', name: 'Ana' }, { id: 'b', name: 'Bruno' }], expenses: [{ id: 'e', desc: 'Carne', amount: 1000, paidBy: 'a', among: ['a', 'b'] }] }
+
+  it('se guardan, se sincronizan y se borran con tombstone', async () => {
+    const saved = await useStore.getState().saveSplit(split)
+    expect(useStore.getState().splits.map(s => s.name)).toEqual(['Asado'])
+    expect((await changesSince(0)).some(c => c.store === STORES.SPLITS && c.record.id === saved.id)).toBe(true)
+    await useStore.getState().deleteSplit(saved.id)
+    expect(useStore.getState().splits).toEqual([])
+    expect((await getAllRaw(STORES.SPLITS))[0].deletedAt).toBeTruthy()
+  })
+
+  it('el backup los incluye, y uno anterior a esta versión no los borra', async () => {
+    await useStore.getState().saveSplit(split)
+    const backup = await exportAllData()
+    expect(backup.splits?.map(s => s.name)).toEqual(['Asado'])
+    await importAllData({ wallets: [], cards: [], transactions: [], loans: [] }) // backup viejo, sin splits
+    expect((await getAll(STORES.SPLITS)).map(s => s.name)).toEqual(['Asado'])
   })
 })
 

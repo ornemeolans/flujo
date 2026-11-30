@@ -40,29 +40,102 @@ export interface Category {
   icon: string
   label: string
   color: string
+  /** income/expense: se eligen al cargar · both: en los dos · system: las genera la app */
+  kind: 'income' | 'expense' | 'both' | 'system'
+  /** Qué entra, para la ayuda y para la IA que sugiere categorías */
+  hint?: string
+  /** Subcategorías opcionales: los ids son únicos entre todas las categorías */
+  subs?: Subcategory[]
+}
+
+export interface Subcategory {
+  id: string
+  label: string
 }
 
 export const CATEGORIES: Category[] = [
-  { id: 'food',          icon: '🍔', label: 'Comida',       color: '#178C9E' },
-  { id: 'transport',     icon: '🚗', label: 'Transporte',   color: '#C2A878' },
-  { id: 'home',          icon: '🏠', label: 'Hogar',        color: '#A3296B' },
-  { id: 'health',        icon: '🏥', label: 'Salud',        color: '#4F9A7A' },
-  { id: 'entertainment', icon: '🎬', label: 'Ocio',         color: '#D2559A' },
-  { id: 'clothes',       icon: '👕', label: 'Ropa',         color: '#C7754F' },
-  { id: 'tech',          icon: '💻', label: 'Tecnología',   color: '#2BB0C4' },
-  { id: 'education',     icon: '📚', label: 'Educación',    color: '#3A6E8F' },
-  { id: 'travel',        icon: '✈️', label: 'Viajes',       color: '#7D5BA6' },
-  { id: 'services',      icon: '💡', label: 'Servicios',    color: '#B08D4F' },
-  { id: 'salary',        icon: '💼', label: 'Sueldo',       color: '#178C9E' },
-  { id: 'yield',         icon: '📈', label: 'Rendimiento',  color: '#2E9E8A' },
-  { id: 'transfer',      icon: '↔️', label: 'Transferencia', color: '#7F9496' },
-  { id: 'loan',          icon: '🏛️', label: 'Préstamo',     color: '#8A1F59' },
-  { id: 'other',         icon: '📦', label: 'Otro',         color: '#9A8F7A' },
+  // Ingresos
+  { id: 'salary',    icon: '💼', label: 'Sueldo',                     color: '#178C9E', kind: 'income',  hint: 'Cobro principal en relación de dependencia' },
+  { id: 'freelance', icon: '🧑‍💻', label: 'Freelance',                  color: '#2BB0C4', kind: 'income',  hint: 'Honorarios, clientes o trabajos puntuales' },
+  { id: 'course',    icon: '🎓', label: 'Cursos',                     color: '#C2A878', kind: 'income',  hint: 'Cursos, clases o talleres que dictás' },
+  { id: 'yield',     icon: '📈', label: 'Inversiones y rendimientos', color: '#2E9E8A', kind: 'income',  hint: 'Intereses, rendimientos de cuentas remuneradas, plazos fijos o dividendos' },
+  { id: 'refunds',   icon: '🎁', label: 'Reintegros y extras',        color: '#7D5BA6', kind: 'income',  hint: 'Devoluciones, promos, regalos o reembolsos' },
+  // Gastos
+  { id: 'housing',   icon: '🏠', label: 'Vivienda y servicios',       color: '#A3296B', kind: 'expense', hint: 'Alquiler, expensas, luz, gas, agua, internet y telefonía', subs: [
+    { id: 'rent', label: 'Alquiler' }, { id: 'hoa', label: 'Expensas' }, { id: 'power', label: 'Luz' },
+    { id: 'gas', label: 'Gas' }, { id: 'water', label: 'Agua' }, { id: 'internet', label: 'Internet y telefonía' },
+  ] },
+  { id: 'food',      icon: '🛒', label: 'Alimentación',               color: '#178C9E', kind: 'expense', hint: 'Supermercado, almacén, verdulería, carnicería y comida afuera', subs: [
+    { id: 'supermarket', label: 'Supermercado' }, { id: 'grocery', label: 'Almacén y verdulería' },
+    { id: 'butcher', label: 'Carnicería' }, { id: 'eatout', label: 'Comida afuera y delivery' },
+  ] },
+  { id: 'transport', icon: '🚗', label: 'Transporte',                 color: '#C2A878', kind: 'expense', hint: 'Combustible, transporte público, peajes, estacionamiento y mantenimiento del auto', subs: [
+    { id: 'fuel', label: 'Combustible' }, { id: 'transit', label: 'Transporte público' }, { id: 'taxi', label: 'Taxi y apps' },
+    { id: 'parking', label: 'Peajes y estacionamiento' }, { id: 'carcare', label: 'Mantenimiento del auto' },
+  ] },
+  { id: 'health',    icon: '🩺', label: 'Salud y cuidado personal',   color: '#4F9A7A', kind: 'expense', hint: 'Obra social o prepaga, farmacia, consultas médicas, gimnasio e higiene', subs: [
+    { id: 'insurance', label: 'Obra social o prepaga' }, { id: 'pharmacy', label: 'Farmacia' }, { id: 'doctor', label: 'Consultas médicas' },
+    { id: 'gym', label: 'Gimnasio' }, { id: 'hygiene', label: 'Higiene y cuidado' },
+  ] },
+  { id: 'leisure',   icon: '🎉', label: 'Ocio y estilo de vida',      color: '#D2559A', kind: 'expense', hint: 'Salidas, suscripciones, viajes, ropa y hobbies', subs: [
+    { id: 'outings', label: 'Salidas' }, { id: 'subscriptions', label: 'Suscripciones' }, { id: 'trips', label: 'Viajes' },
+    { id: 'clothing', label: 'Ropa' }, { id: 'hobbies', label: 'Hobbies' }, { id: 'gadgets', label: 'Tecnología' },
+  ] },
+  { id: 'education', icon: '📚', label: 'Educación',                  color: '#3A6E8F', kind: 'expense', hint: 'Cursos, cuotas, libros o capacitaciones', subs: [
+    { id: 'courses', label: 'Cursos' }, { id: 'tuition', label: 'Cuotas' }, { id: 'books', label: 'Libros' }, { id: 'training', label: 'Capacitaciones' },
+  ] },
+  { id: 'other',     icon: '📦', label: 'Otro',                       color: '#9A8F7A', kind: 'both' },
+  // Las genera la app
+  { id: 'transfer',  icon: '↔️', label: 'Transferencia',              color: '#7F9496', kind: 'system' },
+  { id: 'loan',      icon: '🏛️', label: 'Préstamo',                   color: '#8A1F59', kind: 'system' },
+  { id: 'card',      icon: '💳', label: 'Pago de tarjeta',            color: '#B08D4F', kind: 'system' },
 ]
 
-export function getCat(id: string): Category {
-  return CATEGORIES.find(c => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1]
+// Categorías anteriores: los movimientos guardados no se reescriben, se leen con la nueva
+const LEGACY_CATEGORIES: Record<string, string> = {
+  home: 'housing',
+  services: 'housing',
+  entertainment: 'leisure',
+  clothes: 'leisure',
+  travel: 'leisure',
+  tech: 'leisure',
 }
+
+/** Id vigente de una categoría (convierte las anteriores; las desconocidas pasan a Otro) */
+export function normalizeCategory(id: string | undefined): string {
+  if (!id) return 'other'
+  const current = LEGACY_CATEGORIES[id] ?? id
+  return CATEGORIES.some(c => c.id === current) ? current : 'other'
+}
+
+/** Categoría de un movimiento (los pagos de tarjeta se guardaban como Servicios) */
+export function txCategory(tx: { category: string; isCardPayment?: boolean }): string {
+  return tx.isCardPayment ? 'card' : normalizeCategory(tx.category)
+}
+
+export function getCat(id: string): Category {
+  const current = normalizeCategory(id)
+  return CATEGORIES.find(c => c.id === current)!
+}
+
+// Categorías anteriores que pasan a ser una subcategoría de la nueva
+const LEGACY_SUBCATEGORIES: Record<string, string> = {
+  entertainment: 'outings',
+  clothes: 'clothing',
+  travel: 'trips',
+  tech: 'gadgets',
+}
+
+/** Subcategoría de un movimiento, solo si pertenece a su categoría (o la deduce de una categoría anterior) */
+export function txSubcategory(tx: { category: string; subcategory?: string; isCardPayment?: boolean }): Subcategory | null {
+  const subs = getCat(txCategory(tx)).subs ?? []
+  const id = tx.subcategory ?? LEGACY_SUBCATEGORIES[tx.category]
+  return subs.find(s => s.id === id) ?? null
+}
+
+/** Las que se pueden elegir al cargar un ingreso o un gasto */
+export const categoriesFor = (type: 'income' | 'expense') =>
+  CATEGORIES.filter(c => c.kind === type || c.kind === 'both')
 
 // ─── Wallet types ────────────────────────────────────────────
 export const WALLET_TYPES: { id: string; icon: string; label: string }[] = [

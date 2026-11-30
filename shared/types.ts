@@ -55,6 +55,8 @@ export interface Transaction extends SyncMeta {
   /** Billetera o tarjeta */
   walletId: string
   category: string
+  /** Opcional: id de una de las subcategorías de la categoría */
+  subcategory?: string
   date: ISODate
   desc?: string
   cuotas?: number
@@ -115,4 +117,29 @@ export interface MonthRef {
   /** 0-11 */
   month: number
   year: number
+}
+
+// ─── Dividir gastos con amigos ──────────────────────────────
+export interface SplitPerson {
+  id: string
+  name: string
+}
+
+export interface SplitExpense {
+  id: string
+  desc: string
+  amount: number
+  /** Persona que pagó */
+  paidBy: string
+  /** Entre quiénes se divide en partes iguales */
+  among: string[]
+}
+
+export interface Split extends SyncMeta {
+  id: string
+  name: string
+  date: ISODate
+  people: SplitPerson[]
+  expenses: SplitExpense[]
+  createdAt?: ISODate
 }

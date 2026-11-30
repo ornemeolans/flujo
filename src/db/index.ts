@@ -1,14 +1,15 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { CreditCard, Loan, SyncMeta, Transaction, Wallet } from '@shared/types'
+import type { CreditCard, Loan, Split, SyncMeta, Transaction, Wallet } from '@shared/types'
 
 const DB_NAME = 'flujo_db'
-const DB_VERSION = 3
+const DB_VERSION = 4
 
 export const STORES = {
   WALLETS: 'wallets',
   CARDS: 'cards',
   TRANSACTIONS: 'transactions',
   LOANS: 'loans',
+  SPLITS: 'splits',
 } as const
 
 export type StoreName = typeof STORES[keyof typeof STORES]
@@ -19,10 +20,11 @@ interface FlujoDB extends DBSchema {
   cards: { key: string; value: CreditCard }
   transactions: { key: string; value: Transaction; indexes: { date: string; walletId: string; type: string; category: string } }
   loans: { key: string; value: Loan }
+  splits: { key: string; value: Split }
 }
 
 /** Registro de cualquier colección sincronizada */
-export type AnyRecord = (Wallet | CreditCard | Transaction | Loan) & SyncMeta
+export type AnyRecord = (Wallet | CreditCard | Transaction | Loan | Split) & SyncMeta
 export interface Change { store: StoreName; record: AnyRecord }
 
 // Cada registro lleva metadatos de sincronización:
@@ -52,6 +54,10 @@ export function getDB(): Promise<IDBPDatabase<FlujoDB>> {
         }
         if (!db.objectStoreNames.contains(STORES.LOANS)) {
           db.createObjectStore(STORES.LOANS, { keyPath: 'id' })
+        }
+        // v4: gastos divididos con amigos
+        if (!db.objectStoreNames.contains(STORES.SPLITS)) {
+          db.createObjectStore(STORES.SPLITS, { keyPath: 'id' })
         }
 
         // v1 → v2: agregar metadatos de sincronización a los registros existentes
@@ -192,18 +198,20 @@ export interface Backup {
   cards: CreditCard[]
   transactions: Transaction[]
   loans?: Loan[]
+  splits?: Split[]
   exportedAt?: string
   version?: number
 }
 
 export async function exportAllData(): Promise<Backup> {
-  const [wallets, cards, transactions, loans] = await Promise.all([
+  const [wallets, cards, transactions, loans, splits] = await Promise.all([
     getAll(STORES.WALLETS),
     getAll(STORES.CARDS),
     getAll(STORES.TRANSACTIONS),
     getAll(STORES.LOANS),
+    getAll(STORES.SPLITS),
   ])
-  return { wallets, cards, transactions, loans, exportedAt: new Date().toISOString(), version: DB_VERSION }
+  return { wallets, cards, transactions, loans, splits, exportedAt: new Date().toISOString(), version: DB_VERSION }
 }
 
 // Reemplaza los datos actuales. Usa soft delete para que el reemplazo
@@ -212,13 +220,16 @@ export async function importAllData(data: Partial<Backup>): Promise<void> {
   const db = await getDB()
   const tx = db.transaction(SYNCED_STORES, 'readwrite')
   const now = Date.now()
-  const incoming: Record<StoreName, Rec[]> = {
+  const incoming: Record<StoreName, Rec[] | null> = {
     [STORES.WALLETS]: data.wallets ?? [],
     [STORES.CARDS]: data.cards ?? [],
     [STORES.TRANSACTIONS]: data.transactions ?? [],
     [STORES.LOANS]: data.loans ?? [],
+    // Un backup anterior a esta versión no trae gastos divididos: se conservan los actuales
+    [STORES.SPLITS]: data.splits ?? null,
   }
   for (const store of SYNCED_STORES) {
+    if (incoming[store] === null) continue
     const os = tx.objectStore(store)
     const keep = new Set(incoming[store].map(r => r.id))
     for (const r of await os.getAll()) {

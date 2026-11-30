@@ -1,12 +1,13 @@
 // Tipos del store (index.js), para usarlo desde TypeScript mientras se migra.
 import type { UseBoundStore, StoreApi } from 'zustand'
-import type { CreditCard, ISODate, Loan, MonthRef, Transaction, Wallet } from '@shared/types'
+import type { CreditCard, ISODate, Loan, MonthRef, Split, Transaction, Wallet } from '@shared/types'
 
 export interface FlujoState {
   wallets: Wallet[]
   cards: CreditCard[]
   transactions: Transaction[]
   loans: Loan[]
+  splits: Split[]
   loading: boolean
   currentMonth: number
   currentYear: number
@@ -26,6 +27,8 @@ export interface FlujoState {
   deleteLoan(id: string): Promise<void>
   saveTransaction(data: Partial<Transaction>): Promise<Transaction>
   deleteTransaction(id: string): Promise<void>
+  saveSplit(data: Partial<Split>): Promise<Split>
+  deleteSplit(id: string): Promise<void>
   transfer(args: { fromId: string; toId: string; amount: number; date?: ISODate; desc?: string }): Promise<void>
   payCard(args: { cardId: string; fromWalletId: string; amount: number; month: number; year: number; date?: ISODate }): Promise<void>
 }
@@ -70,5 +73,6 @@ export const selectors: {
   countsInTotals(t: Transaction): boolean
   monthTotals(transactions: Transaction[], month: number, year: number): { income: number; expense: number }
   expensesByCategory(transactions: Transaction[], month: number, year: number): { category: string; amount: number }[]
+  expensesOfCategory(transactions: Transaction[], month: number, year: number, category: string): Transaction[]
   paymentLabel(walletId: string, wallets: Wallet[], cards: CreditCard[]): string
 }

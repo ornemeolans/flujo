@@ -5,6 +5,7 @@ import { nanoid } from '@/utils/nanoid'
 import { pendingLoanPayments, loanCreditId } from '@shared/loans'
 import { periodKey, closeDayFor, addMonths } from '@shared/cards'
 import { localISO, addDays } from '@shared/dates'
+import { txCategory } from '@/utils'
 
 const today = () => localISO()
 
@@ -129,6 +130,7 @@ export const useStore = create((set, get) => ({
   cards: [],
   transactions: [],
   loans: [],
+  splits: [],
   loading: true,
 
   // ─── UI State ───────────────────────────────
@@ -137,14 +139,15 @@ export const useStore = create((set, get) => ({
 
   // ─── Bootstrap ──────────────────────────────
   async loadAll() {
-    const [storedWallets, cards, transactions, loans] = await Promise.all([
+    const [storedWallets, cards, transactions, loans, splits] = await Promise.all([
       getAll(STORES.WALLETS),
       getAll(STORES.CARDS),
       getAll(STORES.TRANSACTIONS),
       getAll(STORES.LOANS),
+      getAll(STORES.SPLITS),
     ])
     const wallets = await migrateSavings(storedWallets)
-    set({ wallets, cards, transactions, loans, loading: false })
+    set({ wallets, cards, transactions, loans, splits, loading: false })
 
     // Debitar cuotas vencidas antes de calcular rendimientos (afectan el saldo)
     await accrueLoanPayments(loans.filter(l => wallets.some(w => w.id === l.walletId)))
@@ -155,13 +158,27 @@ export const useStore = create((set, get) => ({
 
   // Re-lee IndexedDB (p. ej. después de recibir cambios de otro dispositivo)
   async refresh() {
-    const [wallets, cards, transactions, loans] = await Promise.all([
+    const [wallets, cards, transactions, loans, splits] = await Promise.all([
       getAll(STORES.WALLETS),
       getAll(STORES.CARDS),
       getAll(STORES.TRANSACTIONS),
       getAll(STORES.LOANS),
+      getAll(STORES.SPLITS),
     ])
-    set({ wallets, cards, transactions, loans })
+    set({ wallets, cards, transactions, loans, splits })
+  },
+
+  // ─── Gastos divididos con amigos ────────────
+  async saveSplit(data) {
+    const item = data.id ? data : { ...data, id: nanoid(), createdAt: today() }
+    await put(STORES.SPLITS, item)
+    set({ splits: await getAll(STORES.SPLITS) })
+    return item
+  },
+
+  async deleteSplit(id) {
+    await remove(STORES.SPLITS, id)
+    set({ splits: await getAll(STORES.SPLITS) })
   },
 
   // ─── Modo demo ──────────────────────────────
@@ -352,7 +369,7 @@ export const useStore = create((set, get) => ({
     // Register the payment as an expense on the source wallet
     const payment = {
       id: nanoid(), type: 'expense', amount,
-      walletId: fromWalletId, category: 'services',
+      walletId: fromWalletId, category: 'card',
       date: d, desc: `Pago TC ${card.name}`,
       cuotas: 1, cuotaActual: 1, createdAt: d,
       isCardPayment: true,
@@ -525,11 +542,20 @@ export const selectors = {
 
   expensesByCategory(transactions, month, year) {
     const txs = selectors.monthTransactions(transactions, month, year).filter(t => t.type === 'expense' && selectors.countsInTotals(t))
+    // Agrupa por la categoría vigente: las anteriores se suman a la que las reemplazó
     const map = {}
-    txs.forEach(t => { map[t.category] = (map[t.category] || 0) + t.amount })
+    txs.forEach(t => { const c = txCategory(t); map[c] = (map[c] || 0) + t.amount })
     return Object.entries(map)
       .map(([category, amount]) => ({ category, amount }))
       .sort((a, b) => b.amount - a.amount)
+  },
+
+  /** Gastos del mes de una categoría (la vigente), del último al primero */
+  expensesOfCategory(transactions, month, year, category) {
+    return selectors.sortByRecent(
+      selectors.monthTransactions(transactions, month, year)
+        .filter(t => t.type === 'expense' && selectors.countsInTotals(t) && txCategory(t) === category)
+    )
   },
 
   // Find payment method name

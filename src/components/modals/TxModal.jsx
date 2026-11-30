@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useStore, selectors } from '@/store'
 import {
   Modal, Input, Select, Switch, Button, TypeToggle,
   Badge
 } from '@/components/ui'
-import { CATEGORIES, PALETTE, WALLET_ICONS, MONTHS_SHORT, today, getCat, fmt2 } from '@/utils'
+import { categoriesFor, normalizeCategory, txSubcategory, PALETTE, WALLET_ICONS, MONTHS_SHORT, today, getCat, fmt2 } from '@/utils'
 import { useAiAvailable, aiRequest } from '@/sync/useAi'
 import styles from './TxModal.module.css'
 
@@ -20,12 +20,17 @@ const DEFAULT_TX = {
 }
 
 export default function TxModal({ onClose, initial = null }) {
-  const { wallets, cards, saveTransaction, deleteTransaction } = useStore()
+  const { wallets: allWallets, cards, transactions, saveTransaction, deleteTransaction } = useStore()
+  // La de más saldo primero: es la que se propone por defecto
+  const wallets = useMemo(() => selectors.sortByBalance(allWallets, transactions), [allWallets, transactions])
   const isEdit = !!initial
 
+  // Un movimiento con una categoría anterior se muestra con la que la reemplazó
   const [form, setForm] = useState(initial ? {
     ...initial,
     amount: String(initial.amount),
+    category: normalizeCategory(initial.category),
+    subcategory: txSubcategory(initial)?.id,
   } : DEFAULT_TX)
   const [cuotasOn, setCuotasOn] = useState((initial?.cuotas ?? 1) > 1)
   const [saving, setSaving] = useState(false)
@@ -33,7 +38,7 @@ export default function TxModal({ onClose, initial = null }) {
   const [suggesting, setSuggesting] = useState(false)
   const [suggestError, setSuggestError] = useState(null)
 
-  // Default walletId to first available
+  // Por defecto, la billetera con más saldo (sin billeteras, la primera tarjeta)
   useEffect(() => {
     if (!form.walletId) {
       const first = [...wallets, ...cards][0]
@@ -42,6 +47,17 @@ export default function TxModal({ onClose, initial = null }) {
   }, [wallets, cards])
 
   const set = (key, val) => setForm(f => ({ ...f, [key]: val }))
+  // La subcategoría es de la categoría anterior: al cambiarla se borra
+  const setCategory = (category, subcategory) => setForm(f => ({ ...f, category, subcategory }))
+  const subs = getCat(form.category).subs ?? []
+
+  // Al pasar de gasto a ingreso (o al revés) la categoría tiene que ser del nuevo tipo
+  function changeType(type) {
+    setForm(f => {
+      const valid = categoriesFor(type).some(c => c.id === f.category) || getCat(f.category).kind === 'system'
+      return valid ? { ...f, type } : { ...f, type, category: categoriesFor(type)[0].id, subcategory: undefined }
+    })
+  }
 
   // CC billing notice
   const selectedCard = cards.find(c => c.id === form.walletId)
@@ -68,6 +84,7 @@ export default function TxModal({ onClose, initial = null }) {
       ...form,
       id: initial?.id,
       amount: Number(form.amount),
+      subcategory: subs.some(s => s.id === form.subcategory) ? form.subcategory : undefined,
       cuotas: cuotasOn ? Number(form.cuotas) || 1 : 1,
       cuotaActual: cuotasOn ? Number(form.cuotaActual) || 1 : 1,
     })
@@ -79,8 +96,8 @@ export default function TxModal({ onClose, initial = null }) {
     setSuggesting(true)
     setSuggestError(null)
     try {
-      const { category } = await aiRequest('/ai/categorize', { desc: form.desc })
-      set('category', category)
+      const { category, subcategory } = await aiRequest('/ai/categorize', { desc: form.desc })
+      setCategory(category, subcategory ?? undefined)
     } catch (e) {
       setSuggestError(e.message)
     }
@@ -100,14 +117,15 @@ export default function TxModal({ onClose, initial = null }) {
 
   return (
     <Modal title={isEdit ? 'Editar Transacción' : 'Nueva Transacción'} onClose={onClose} size="tall">
-      <TypeToggle value={form.type} onChange={v => set('type', v)} />
+      <TypeToggle value={form.type} onChange={changeType} />
 
       {/* Amount */}
       <div className={styles.amountGroup}>
-        <label className={styles.amountLabel}>Monto</label>
+        <label className={styles.amountLabel} htmlFor="tx-amount">Monto</label>
         <div className={styles.amountWrap}>
           <span className={styles.amountPrefix}>$</span>
           <input
+            id="tx-amount"
             className={styles.amountInput}
             type="number"
             inputMode="decimal"
@@ -143,18 +161,38 @@ export default function TxModal({ onClose, initial = null }) {
             </button>
           )}
         </div>
-        <div className={styles.catGrid}>
-          {CATEGORIES.map(cat => (
-            <div
+        <div className={styles.catGrid} role="radiogroup" aria-label="Categoría">
+          {categoriesFor(form.type).map(cat => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={form.category === cat.id}
               key={cat.id}
               className={`${styles.catBtn} ${form.category === cat.id ? styles.catBtnSelected : ''}`}
-              onClick={() => set('category', cat.id)}
+              onClick={() => form.category !== cat.id && setCategory(cat.id)}
             >
-              <span className={styles.catIcon}>{cat.icon}</span>
+              <span className={styles.catIcon} aria-hidden="true">{cat.icon}</span>
               <span className={styles.catLabel}>{cat.label}</span>
-            </div>
+            </button>
           ))}
         </div>
+        {getCat(form.category).hint && <p className={styles.catHint}>{getCat(form.category).hint}</p>}
+        {subs.length > 0 && (
+          <div className={styles.subGrid} role="radiogroup" aria-label="Subcategoría (opcional)">
+            {subs.map(sub => (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={form.subcategory === sub.id}
+                key={sub.id}
+                className={`${styles.subBtn} ${form.subcategory === sub.id ? styles.subBtnSelected : ''}`}
+                onClick={() => set('subcategory', form.subcategory === sub.id ? undefined : sub.id)}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
         {aiAvailable && form.type === 'expense' && (
           <p className={`${styles.suggestHint} ${suggestError ? styles.suggestError : ''}`} role="status">
             {suggestError ?? 'La sugerencia envía la descripción a Gemini, de Google.'}

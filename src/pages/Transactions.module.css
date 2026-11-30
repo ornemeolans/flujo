@@ -1,3 +1,27 @@
+/* Acceso a Dividir gastos */
+.splitLink {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  border: none;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--highlight), 0 0 0 1px var(--border), var(--shadow-sm);
+  color: var(--text);
+  font-size: 22px;
+  text-align: left;
+  transition: var(--t-base);
+}
+.splitLink:hover { background: var(--surface2); }
+.splitLink:active { transform: scale(0.99); }
+.splitText { flex: 1; display: flex; flex-direction: column; font-size: 14px; }
+.splitText strong { font-size: 15px; font-weight: 600; }
+.splitText span { color: var(--text2); font-size: 12.5px; }
+.splitArrow { color: var(--text3); font-size: 22px; }
+
 .chips {
   display: flex;
   gap: 8px;

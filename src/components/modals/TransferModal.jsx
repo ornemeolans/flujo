@@ -5,7 +5,9 @@ import { fmt2, today } from '@/utils'
 import styles from './TransferModal.module.css'
 
 export default function TransferModal({ onClose }) {
-  const { wallets, transactions, transfer } = useStore()
+  const { wallets: allWallets, transactions, transfer } = useStore()
+  // Sale por defecto de la de más saldo
+  const [wallets] = useState(() => selectors.sortByBalance(allWallets, transactions))
   const [form, setForm] = useState({
     fromId: wallets[0]?.id || '',
     toId:   wallets[1]?.id || wallets[0]?.id || '',

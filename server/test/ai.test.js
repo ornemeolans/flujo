@@ -17,13 +17,19 @@ test('createAi sin clave devuelve null', () => {
 
 test('categorize: la clave va en un header y la respuesta se limita a las categorías', async () => {
   const calls = []
-  const ai = createAi({ apiKey: 'clave', fetch: async (url, init) => { calls.push({ url, init }); return geminiReply({ category: 'food' }) } })
-  assert.equal(await ai.categorize('Coto'), 'food')
+  const ai = createAi({ apiKey: 'clave', fetch: async (url, init) => { calls.push({ url, init }); return geminiReply({ category: 'food', subcategory: 'supermarket' }) } })
+  assert.deepEqual(await ai.categorize('Coto'), { category: 'food', subcategory: 'supermarket' })
   assert.ok(!calls[0].url.includes('clave'))
   assert.equal(calls[0].init.headers['x-goog-api-key'], 'clave')
 
-  const rara = createAi({ apiKey: 'clave', fetch: async () => geminiReply({ category: 'salary' }) })
-  assert.equal(await rara.categorize('algo'), 'other')
+  const rara = createAi({ apiKey: 'clave', fetch: async () => geminiReply({ category: 'salary', subcategory: 'fuel' }) })
+  assert.deepEqual(await rara.categorize('algo'), { category: 'other', subcategory: null })
+
+  // Una subcategoría de otra categoría, o "none", no se usa
+  const cruzada = createAi({ apiKey: 'clave', fetch: async () => geminiReply({ category: 'food', subcategory: 'fuel' }) })
+  assert.deepEqual(await cruzada.categorize('algo'), { category: 'food', subcategory: null })
+  const sin = createAi({ apiKey: 'clave', fetch: async () => geminiReply({ category: 'transport', subcategory: 'none' }) })
+  assert.deepEqual(await sin.categorize('algo'), { category: 'transport', subcategory: null })
 })
 
 test('summarizeMonth: envía totales formateados, y ninguna descripción', async () => {
@@ -74,10 +80,10 @@ test('reintenta si Gemini está saturado o tarda demasiado', async () => {
   const replies = [
     () => ({ ok: false, status: 503 }),
     () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }) },
-    () => geminiReply({ category: 'food' }),
+    () => geminiReply({ category: 'food', subcategory: 'none' }),
   ]
   const ai = createAi({ apiKey: 'clave', retryDelay: 0, fetch: async () => replies.shift()() })
-  assert.equal(await ai.categorize('Coto'), 'food')
+  assert.equal((await ai.categorize('Coto')).category, 'food')
 })
 
 // ─── Endpoints ───────────────────────────────────────────────
@@ -103,7 +109,7 @@ const signUp = async (url, email) => (await call(url, '/auth/register', { body: 
 
 before(async () => {
   const fake = {
-    async categorize(desc) { if (failing) throw new Error('caído'); seen.push(desc); return 'food' },
+    async categorize(desc) { if (failing) throw new Error('caído'); seen.push(desc); return { category: 'food', subcategory: 'supermarket' } },
     async summarizeMonth(data) { if (failing) throw new Error('caído'); seen.push(data); return { summary: 'Resumen', tips: ['Un consejo'] } },
   }
   ;({ srv: server, url: base } = await start({ ai: fake, aiRateLimitMax: 5 }))
@@ -125,7 +131,7 @@ test('los endpoints de IA exigen sesión, validan y limitan por usuario', async 
   const token = await signUp(base, 'ia@test.com')
   assert.equal((await call(base, '/ai/categorize', { body: { desc: '   ' }, token })).status, 400)
   assert.equal((await call(base, '/ai/categorize', { body: { desc: 'x'.repeat(500) }, token })).status, 400)
-  assert.deepEqual((await call(base, '/ai/categorize', { body: { desc: ' Coto ' }, token })).body, { category: 'food' })
+  assert.deepEqual((await call(base, '/ai/categorize', { body: { desc: ' Coto ' }, token })).body, { category: 'food', subcategory: 'supermarket' })
   assert.equal(seen.at(-1), 'Coto')
   assert.equal((await call(base, '/ai/month-summary', { body: { ...MONTH, income: 'mucho' }, token })).status, 400)
   assert.equal((await call(base, '/ai/month-summary', { body: { ...MONTH, categories: [{ label: 'x', amount: -1 }] }, token })).status, 400)

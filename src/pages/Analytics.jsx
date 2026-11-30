@@ -1,10 +1,61 @@
 import { useMemo, useState } from 'react'
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
 import { useStore, selectors } from '@/store'
-import { MONTHS, MONTHS_SHORT, getCat, fmt, fmt2 } from '@/utils'
-import { Button, Card, Section } from '@/components/ui'
+import { MONTHS, MONTHS_SHORT, getCat, txSubcategory, fmt, fmt2 } from '@/utils'
+import { Button, Card, Section, Modal } from '@/components/ui'
 import { useAiAvailable, aiRequest } from '@/sync/useAi'
+import TxItem from '@/components/TxItem'
+import TxModal from '@/components/modals/TxModal'
 import styles from './Analytics.module.css'
+
+/** Gastos del mes de una categoría; tocar uno lo abre para editarlo */
+function CategoryDetail({ category, month, year, onClose }) {
+  const { transactions, wallets, cards } = useStore()
+  const [editTx, setEditTx] = useState(null)
+  const cat = getCat(category)
+  const [sub, setSub] = useState(null) // filtro: id de subcategoría, 'none' o null = todas
+  const all = selectors.expensesOfCategory(transactions, month, year, category)
+  const total = all.reduce((s, t) => s + t.amount, 0)
+  const subOf = tx => txSubcategory(tx)?.id ?? 'none'
+  // Cuánto se gastó en cada subcategoría (las vacías no se muestran)
+  const bySub = [...(cat.subs ?? []), { id: 'none', label: 'Sin subcategoría' }]
+    .map(s => ({ ...s, amount: all.filter(t => subOf(t) === s.id).reduce((a, t) => a + t.amount, 0) }))
+    .filter(s => s.amount > 0)
+    .sort((a, b) => (a.id === 'none') - (b.id === 'none') || b.amount - a.amount)
+  const items = sub ? all.filter(t => subOf(t) === sub) : all
+
+  if (editTx) return <TxModal initial={editTx} onClose={() => setEditTx(null)} />
+
+  return (
+    <Modal title={`${cat.icon} ${cat.label}`} onClose={onClose} size="tall">
+      <p className={styles.detailTotal}>
+        {all.length} {all.length === 1 ? 'gasto' : 'gastos'} en {MONTHS[month].toLowerCase()} · <strong>{fmt2(total)}</strong>
+      </p>
+      {/* Si todo está "Sin subcategoría", el desglose no agrega nada */}
+      {bySub.length > 0 && !(bySub.length === 1 && bySub[0].id === 'none') && (
+        <ul className={styles.subList} aria-label="Por subcategoría">
+          {bySub.map(s => (
+            <li key={s.id}>
+              <button
+                type="button"
+                className={`${styles.subRow} ${sub === s.id ? styles.subRowActive : ''}`}
+                aria-pressed={sub === s.id}
+                onClick={() => setSub(sub === s.id ? null : s.id)}
+              >
+                <span className={styles.subName}>{s.label}</span>
+                <span className={styles.subPct}>{Math.round((s.amount / total) * 100)}%</span>
+                <span className={styles.subAmt}>{fmt2(s.amount)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {items.length === 0
+        ? <p className={styles.aiHint}>No hay gastos de esta categoría en el mes.</p>
+        : items.map(tx => <TxItem key={tx.id} tx={tx} wallets={wallets} cards={cards} onClick={setEditTx} />)}
+    </Modal>
+  )
+}
 
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -69,6 +120,7 @@ function MonthSummary({ month, year, income, expense, previousExpense, byCategor
 
 export default function Analytics() {
   const { transactions, wallets, cards, currentMonth, currentYear } = useStore()
+  const [openCategory, setOpenCategory] = useState(null)
 
   const monthTx = useMemo(
     () => selectors.monthTransactions(transactions, currentMonth, currentYear),
@@ -180,8 +232,14 @@ export default function Analytics() {
                 const cat  = getCat(category)
                 const pct  = expense > 0 ? (amount / expense) * 100 : 0
                 return (
-                  <div key={category} className={styles.breakRow}>
-                    <div className={styles.breakIcon}>{cat.icon}</div>
+                  <button
+                    type="button"
+                    key={category}
+                    className={styles.breakRow}
+                    onClick={() => setOpenCategory(category)}
+                    aria-label={`Ver los gastos de ${cat.label}: ${fmt(amount)}, ${pct.toFixed(0)}%`}
+                  >
+                    <div className={styles.breakIcon} aria-hidden="true">{cat.icon}</div>
                     <div className={styles.breakBar}>
                       <div className={styles.breakMeta}>
                         <span>{cat.label}</span>
@@ -195,12 +253,16 @@ export default function Analytics() {
                       </div>
                     </div>
                     <div className={styles.breakPct}>{pct.toFixed(0)}%</div>
-                  </div>
+                  </button>
                 )
               })}
             </div>
+            <p className={styles.breakHint}>Tocá una categoría para ver sus gastos.</p>
           </Card>
         </Section>
+      )}
+      {openCategory && (
+        <CategoryDetail category={openCategory} month={currentMonth} year={currentYear} onClose={() => setOpenCategory(null)} />
       )}
 
       {/* Last 6 months bar */}

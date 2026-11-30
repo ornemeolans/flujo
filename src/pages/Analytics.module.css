@@ -48,7 +48,49 @@
 .donutLabel  { font-size: 12px; color: var(--text3); margin-top: 4px; }
 
 .breakdown { display: flex; flex-direction: column; }
-.breakRow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); }
+.breakRow {
+  display: flex; align-items: center; gap: 12px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  padding: 10px 8px;
+  border: none;
+  border-top: 1px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--t-base);
+}
+.breakRow:hover { background: var(--surface2); }
+.breakRow:active { transform: scale(0.99); }
+.breakHint { font-size: 12px; color: var(--text3); margin-top: 10px; }
+.detailTotal { font-size: 14px; color: var(--text2); margin: -8px 2px 14px; }
+.detailTotal strong { color: var(--text); }
+/* Desglose por subcategoría: tocar una filtra la lista de gastos */
+.subList { list-style: none; display: flex; flex-direction: column; gap: 4px; margin: 0 0 14px; padding: 0; }
+.subRow {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface2);
+  color: inherit;
+  font-family: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: var(--t-base);
+}
+.subRow:hover { border-color: var(--border2); }
+.subRowActive { border-color: var(--accent); background: var(--accent-dim); }
+.subName { flex: 1; min-width: 0; }
+.subRowActive .subName { color: var(--accent); font-weight: 500; }
+.subPct { font-size: 12px; color: var(--text3); }
+.subAmt { font-family: var(--font-num); font-weight: 600; }
 .breakIcon { font-size: 18px; width: 28px; text-align: center; flex-shrink: 0; }
 .breakBar { flex: 1; min-width: 0; }
 .breakMeta { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; margin-bottom: 7px; }

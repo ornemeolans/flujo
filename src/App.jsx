@@ -10,6 +10,7 @@ const Transactions = lazy(() => import('@/pages/Transactions'))
 const Wallets      = lazy(() => import('@/pages/Wallets'))
 const Analytics    = lazy(() => import('@/pages/Analytics'))
 const Settings     = lazy(() => import('@/pages/Settings'))
+const Split        = lazy(() => import('@/pages/Split'))
 const AuthAction   = lazy(() => import('@/pages/AuthAction'))
 import Spinner from '@/components/ui/Spinner'
 
@@ -47,6 +48,7 @@ export default function App() {
       <Routes>
         <Route path="/"             element={<Home />} />
         <Route path="/transactions" element={<Transactions />} />
+        <Route path="/split"        element={<Split />} />
         <Route path="/wallets"      element={<Wallets />} />
         <Route path="/analytics"    element={<Analytics />} />
         <Route path="/settings"     element={<Settings />} />

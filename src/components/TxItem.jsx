@@ -1,10 +1,10 @@
-import { getCat, formatDate, fmt } from '@/utils'
+import { getCat, txCategory, txSubcategory, formatDate, fmt } from '@/utils'
 import { selectors } from '@/store'
 import { pressable } from '@/components/ui'
 import styles from './TxItem.module.css'
 
 export default function TxItem({ tx, wallets, cards, onClick }) {
-  const cat = getCat(tx.category)
+  const cat = getCat(txCategory(tx))
   const paymentName = selectors.paymentLabel(tx.walletId, wallets, cards)
 
   return (
@@ -13,7 +13,7 @@ export default function TxItem({ tx, wallets, cards, onClick }) {
         {cat.icon}
       </div>
       <div className={styles.info}>
-        <div className={styles.name}>{tx.desc || cat.label}</div>
+        <div className={styles.name}>{tx.desc || txSubcategory(tx)?.label || cat.label}</div>
         <div className={styles.meta}>
           <span>{formatDate(tx.date)}</span>
           <span className={styles.dot}>·</span>

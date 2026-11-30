@@ -32,7 +32,8 @@ export default function BottomNav() {
     <nav className={styles.nav} aria-label="Principal">
       <div className={styles.inner}>
         {NAV_ITEMS.map(item => {
-          const active = location.pathname === item.path
+          // Dividir gastos vive dentro de Movimientos
+          const active = location.pathname === item.path || (item.path === '/transactions' && location.pathname === '/split')
           return (
             <button
               key={item.path}

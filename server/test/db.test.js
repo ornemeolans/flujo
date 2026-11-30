@@ -81,6 +81,17 @@ test('borrar la cuenta no deja datos del usuario y no toca los de otros', async 
   assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM auth_tokens').get()).n, 1) // el del otro usuario
 })
 
+test('sync: los gastos divididos con amigos se guardan y llegan a otro dispositivo', async () => {
+  const { call } = await start()
+  const token = await signUp(call, 's@test.com')
+  const split = { id: 'asado', name: 'Asado', date: '2026-11-29', people: [{ id: 'a', name: 'Ana' }], expenses: [], updatedAt: 1 }
+  const first = await call('/sync', { since: 0, changes: [{ store: 'splits', record: split }] }, token)
+  assert.equal(first.status, 200)
+  const other = await call('/sync', { since: 0, changes: [] }, token)
+  assert.deepEqual(other.body.changes.map(c => [c.store, c.record.name]), [['splits', 'Asado']])
+  assert.equal((await call('/sync', { since: 0, changes: [{ store: 'otra', record: split }] }, token)).status, 400)
+})
+
 test('un error de base responde 500 sin tumbar el servidor', async () => {
   const { db, call } = await start()
   const token = await signUp(call, 'e@test.com')

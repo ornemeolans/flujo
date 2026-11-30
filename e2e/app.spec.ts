@@ -163,6 +163,101 @@ test('préstamo de GOcuotas: cuota fija con IVA y sin correr el domingo', async 
   await expect(loan.getByText('Próxima cuota: $28.590,51 el 7 Dic', { exact: false })).toBeVisible()
 })
 
+test('categorías: el formulario muestra las de gasto o las de ingreso según el tipo', async ({ page }) => {
+  await page.goto('/?demo=1')
+  await page.getByRole('button', { name: 'Nueva transacción' }).click()
+  const dialog = page.getByRole('dialog')
+  const categories = dialog.getByRole('radiogroup', { name: 'Categoría' })
+  await expect(categories.getByRole('radio', { name: 'Vivienda y servicios' })).toBeVisible()
+  await expect(categories.getByRole('radio', { name: 'Sueldo' })).toHaveCount(0)
+  await categories.getByRole('radio', { name: 'Ocio y estilo de vida' }).click()
+  await expect(dialog.getByText('Salidas, suscripciones, viajes, ropa y hobbies')).toBeVisible()
+  await dialog.getByRole('button', { name: /Ingreso/ }).click()
+  await expect(categories.getByRole('radio', { name: 'Sueldo' })).toHaveAttribute('aria-checked', 'true')
+  await expect(categories.getByRole('radio', { name: 'Vivienda y servicios' })).toHaveCount(0)
+})
+
+test('análisis: tocar una categoría muestra sus gastos del mes', async ({ page }) => {
+  await page.goto('/analytics?demo=1')
+  await page.getByRole('button', { name: /^Ver los gastos de Alimentación/ }).click()
+  const dialog = page.getByRole('dialog', { name: /Alimentación/ })
+  await expect(dialog.getByText(/\d+ gastos? en /)).toBeVisible()
+  await expect(dialog.getByRole('button').filter({ hasText: /\$/ }).first()).toBeVisible()
+})
+
+test('el medio de pago propuesto es la billetera con más saldo', async ({ page }) => {
+  await page.goto('/?demo=1')
+  // Efectivo pasa a ser la de más saldo
+  await page.getByRole('button', { name: 'Nueva transacción' }).click()
+  let form = page.getByRole('dialog')
+  await form.getByRole('button', { name: /Ingreso/ }).click()
+  await form.getByLabel('Monto').fill('50000000')
+  await form.getByLabel('Medio de Pago').selectOption({ label: '💵 Efectivo' })
+  await form.getByRole('button', { name: 'Registrar' }).click()
+
+  await page.getByRole('button', { name: 'Nueva transacción' }).click()
+  form = page.getByRole('dialog')
+  await expect(form.getByLabel('Medio de Pago').locator('option:checked')).toHaveText('💵 Efectivo')
+})
+
+test('subcategorías: se eligen al cargar el gasto y Análisis las desglosa', async ({ page }) => {
+  await page.goto('/?demo=1')
+  await page.getByRole('button', { name: 'Nueva transacción' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Monto').fill('12345')
+  await form.getByLabel('Descripción').fill('Changuito del mes')
+  await form.getByRole('radiogroup', { name: 'Categoría' }).getByRole('radio', { name: 'Alimentación' }).click()
+  const subs = form.getByRole('radiogroup', { name: 'Subcategoría (opcional)' })
+  await subs.getByRole('radio', { name: 'Supermercado' }).click()
+  await expect(subs.getByRole('radio', { name: 'Supermercado' })).toHaveAttribute('aria-checked', 'true')
+  // Al cambiar de categoría aparecen las subcategorías de la nueva, sin ninguna elegida
+  await form.getByRole('radiogroup', { name: 'Categoría' }).getByRole('radio', { name: 'Transporte' }).click()
+  await expect(subs.getByRole('radio', { name: 'Combustible' })).toHaveAttribute('aria-checked', 'false')
+  await form.getByRole('radiogroup', { name: 'Categoría' }).getByRole('radio', { name: 'Alimentación' }).click()
+  await subs.getByRole('radio', { name: 'Supermercado' }).click()
+  await form.getByRole('button', { name: 'Registrar' }).click()
+
+  await nav(page, 'Análisis').click()
+  await page.getByRole('button', { name: /^Ver los gastos de Alimentación/ }).click()
+  const detail = page.getByRole('dialog', { name: /Alimentación/ })
+  const bySub = detail.getByRole('list', { name: 'Por subcategoría' })
+  await bySub.getByRole('button', { name: /Supermercado/ }).click()
+  await expect(bySub.getByRole('button', { name: /Supermercado/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(detail.getByText('Changuito del mes')).toBeVisible()
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(v => `${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([])
+})
+
+test('dividir gastos: calcula quién le paga a quién y arma el mensaje de WhatsApp', async ({ page }) => {
+  await page.goto('/transactions')
+  await page.getByRole('button', { name: /Dividir gastos con amigos/ }).click()
+  await page.getByRole('button', { name: 'Nueva: Dividir gastos' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Nueva división' })
+  await dialog.getByLabel('Nombre', { exact: true }).fill('Asado del sábado')
+  for (const name of ['Ana', 'Bruno']) {
+    await dialog.getByLabel('Nombre de la persona').fill(name)
+    await dialog.getByRole('button', { name: 'Agregar', exact: true }).click()
+  }
+  await dialog.getByLabel('Qué se compró').fill('Carne')
+  await dialog.getByLabel('Monto').fill('30000')
+  await dialog.getByRole('button', { name: '+ Agregar gasto' }).click()
+
+  const result = dialog.getByRole('region', { name: 'Resultado' })
+  await expect(result.getByText('Le deben $20.000')).toBeVisible()
+  await expect(result.getByText('Debe $10.000')).toHaveCount(2)
+  const share = dialog.getByRole('link', { name: 'Compartir por WhatsApp' })
+  const href = decodeURIComponent((await share.getAttribute('href'))!)
+  expect(href).toMatch(/^https:\/\/wa\.me\/\?text=/)
+  expect(href).toContain('Ana le paga $10.000 a Yo')
+  expect(href).toContain('Bruno le paga $10.000 a Yo')
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(v => `${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([])
+
+  await dialog.getByRole('button', { name: 'Guardar' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByRole('button', { name: /^Asado del sábado/ })).toBeVisible()
+})
+
 test('saldo negativo: se muestra con signo menos y la transferencia avisa', async ({ page }) => {
   await page.goto('/wallets?demo=1')
   await page.getByRole('button', { name: 'Transferir entre cuentas' }).click()
@@ -196,7 +291,7 @@ test('IA: sugiere la categoría y resume el mes con la sesión iniciada', async 
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/api/config') return route.fulfill({ json: { aiEnabled: true, googleClientId: null } })
-    if (path === '/api/ai/categorize') return route.fulfill({ json: { category: 'transport' } })
+    if (path === '/api/ai/categorize') return route.fulfill({ json: { category: 'transport', subcategory: 'fuel' } })
     if (path === '/api/ai/month-summary') return route.fulfill({ json: { summary: 'Gastaste menos que el mes pasado.', tips: ['Poné un tope de $100.000 a Comida.', 'Separá el 10% apenas cobres.'] } })
     return route.fulfill({ json: { cursor: 0, changes: [] } })
   })
@@ -213,6 +308,7 @@ test('IA: sugiere la categoría y resume el mes con la sesión iniciada', async 
   await dialog.getByLabel('Descripción').fill('Nafta YPF')
   await suggest.click()
   await expect(dialog.locator('[class*="catBtnSelected"]')).toContainText('Transporte')
+  await expect(dialog.getByRole('radiogroup', { name: 'Subcategoría (opcional)' }).getByRole('radio', { name: 'Combustible' })).toHaveAttribute('aria-checked', 'true')
   await page.keyboard.press('Escape')
 
   await nav(page, 'Análisis').click()

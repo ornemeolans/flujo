@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useStore, selectors } from '@/store'
 import { Section, Card, Empty } from '@/components/ui'
 import TxItem from '@/components/TxItem'
@@ -8,6 +9,7 @@ import styles from './Transactions.module.css'
 const ALL = 'all'
 
 export default function Transactions() {
+  const navigate = useNavigate()
   const { wallets, cards, transactions, currentMonth, currentYear } = useStore()
   const [filter, setFilter] = useState(ALL)
   const [editTx, setEditTx] = useState(null)
@@ -38,6 +40,15 @@ export default function Transactions() {
 
   return (
     <div className="animate-fadeUp">
+      <button type="button" className={styles.splitLink} onClick={() => navigate('/split')}>
+        <span aria-hidden="true">👥</span>
+        <span className={styles.splitText}>
+          <strong>Dividir gastos con amigos</strong>
+          <span>Quién puso cuánto y quién le paga a quién</span>
+        </span>
+        <span className={styles.splitArrow} aria-hidden="true">›</span>
+      </button>
+
       {/* Filter chips */}
       <div className={styles.chips}>
         {filters.map(f => (

@@ -7,7 +7,7 @@ import {
 } from './auth.js'
 import { actionEmail } from './mailer.js'
 
-const STORES = new Set(['wallets', 'cards', 'transactions', 'loans'])
+const STORES = new Set(['wallets', 'cards', 'transactions', 'loans', 'splits'])
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MAX_CHANGES = 5000
 const SYNC_BATCH = 500
@@ -312,7 +312,7 @@ export function createApp({ db, jwtSecret, appUrl, sendMail, googleClientId, cor
   app.post('/api/ai/categorize', auth, requireAi, aiLimiter, async (req, res) => {
     const desc = typeof req.body?.desc === 'string' ? req.body.desc.trim() : ''
     if (!desc || desc.length > 200) return res.status(400).json({ error: 'Descripción inválida' })
-    aiResponse(res, async () => ({ category: await ai.categorize(desc) }))
+    aiResponse(res, () => ai.categorize(desc))
   })
 
   app.post('/api/ai/month-summary', auth, requireAi, aiLimiter, async (req, res) => {

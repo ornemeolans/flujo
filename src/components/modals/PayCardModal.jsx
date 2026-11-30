@@ -5,7 +5,9 @@ import { fmt2, today, MONTHS_SHORT } from '@/utils'
 import styles from './PayCardModal.module.css'
 
 export default function PayCardModal({ card, onClose }) {
-    const { wallets, transactions, payCard, currentMonth: m, currentYear: y } = useStore()
+    const { wallets: allWallets, transactions, payCard, currentMonth: m, currentYear: y } = useStore()
+    // Se paga por defecto desde la de más saldo
+    const [wallets] = useState(() => selectors.sortByBalance(allWallets, transactions))
     const [fromWalletId, setFromWalletId] = useState(wallets[0]?.id || '')
     const [saving, setSaving] = useState(false)
 
