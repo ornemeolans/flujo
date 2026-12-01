@@ -59,6 +59,19 @@ describe('rendimientos diarios', () => {
     expect(txs.find(t => t.date === '2026-11-04' && t.isYield)?.desc).toBe('Rendimiento diario (TNA 19%)')
   })
 
+  it('un rendimiento corregido a mano se respeta y los días siguientes rinden sobre ese monto', () => {
+    let txs = apply([move('in', '2026-11-02', 100_000)], [wallet], '2026-11-05')
+    // Mercado Pago pagó otra cosa el 3/11: se corrige a mano
+    txs = txs.map(t => (t.isYield && t.date === '2026-11-03' ? { ...t, amount: 70, yieldManual: true } : t))
+    txs = apply(txs, [wallet], '2026-11-05')
+    expect(yieldOn(txs, '2026-11-03')).toBe(70)
+    const day1 = yieldOn(txs, '2026-11-02')!
+    expect(yieldOn(txs, '2026-11-04')).toBe(Math.round((101_229.05 + day1 + 70) * 0.189 / 365 * 100) / 100)
+    // Cargar un movimiento anterior tampoco lo pisa
+    txs = apply([...txs, move('out', '2026-11-02', -50_000)], [wallet], '2026-11-05')
+    expect(yieldOn(txs, '2026-11-03')).toBe(70)
+  })
+
   it('en la app, borrar un movimiento recalcula los rendimientos', async () => {
     const yesterday = localISO(new Date(Date.now() - 86_400_000))
     const twoDaysAgo = localISO(new Date(Date.now() - 2 * 86_400_000))

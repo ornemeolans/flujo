@@ -200,6 +200,37 @@ test('el medio de pago propuesto es la billetera con más saldo', async ({ page 
   await expect(form.getByLabel('Medio de Pago').locator('option:checked')).toHaveText('💵 Efectivo')
 })
 
+test('rendimientos: TNA automática de Mercado Pago y corrección a mano', async ({ page }) => {
+  let calls = 0
+  await page.route('https://api.argentinadatos.com/**', route => {
+    calls++
+    const last = route.request().url().endsWith('/ultimo')
+    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+    return route.fulfill({ json: [{ fondo: 'Mercado Fondo - Clase A', fecha: last ? day(1) : day(2), vcp: last ? 100 * (1 + 0.1843 / 365) : 100 }] })
+  })
+  await page.goto('/wallets?demo=1')
+  await page.getByRole('button', { name: /Mercado Pago/ }).first().click()
+  const form = page.getByRole('dialog', { name: /Editar/ })
+  await form.getByRole('switch', { name: 'Actualizar la TNA sola (Mercado Pago)' }).click()
+  await expect(form.getByLabel('TNA (%)')).toBeDisabled()
+  await form.getByRole('button', { name: 'Guardar cambios' }).click()
+  await expect(form).toBeHidden()
+  expect(calls).toBe(2)
+  await page.getByRole('button', { name: /Mercado Pago/ }).first().click()
+  await expect(page.getByRole('dialog').getByLabel('TNA (%)')).toHaveValue('18.43')
+  await page.keyboard.press('Escape')
+
+  // Un rendimiento corregido a mano queda fijo
+  await page.goto('/transactions')
+  await page.getByRole('button', { name: /Rendimiento diario/ }).first().click()
+  const tx = page.getByRole('dialog')
+  await expect(tx.getByRole('note')).toContainText('Rendimiento calculado por Flujo')
+  await tx.getByLabel('Monto').fill('123.45')
+  await tx.getByRole('button', { name: 'Guardar cambios' }).click()
+  await page.getByRole('button', { name: /Rendimiento diario/ }).filter({ hasText: '123' }).first().click()
+  await expect(page.getByRole('dialog').getByRole('note')).toContainText('Monto corregido a mano')
+})
+
 test('subcategorías: se eligen al cargar el gasto y Análisis las desglosa', async ({ page }) => {
   await page.goto('/?demo=1')
   await page.getByRole('button', { name: 'Nueva transacción' }).click()

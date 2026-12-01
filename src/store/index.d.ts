@@ -13,6 +13,8 @@ export interface FlujoState {
   currentYear: number
 
   loadAll(): Promise<void>
+  /** Aplica la TNA automática a las billeteras que la tienen activada; devuelve cuántas cambiaron */
+  refreshAutoRates(fetcher?: typeof fetch): Promise<number>
   refresh(): Promise<void>
   loadDemo(): Promise<void>
   clearDemo(): Promise<void>

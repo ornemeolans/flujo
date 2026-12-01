@@ -74,7 +74,11 @@ export default function TxModal({ onClose, initial = null }) {
     ? `Cuota ${form.cuotaActual} de ${form.cuotas} — ${fmt2(Number(form.amount) / form.cuotas)} c/u`
     : null
 
-  async function handleSave() {
+  // Un rendimiento editado con otro monto queda fijo: Flujo deja de recalcularlo
+  const isYieldTx = !!initial?.isYield
+  const yieldManual = isYieldTx && (form.yieldManual || Number(form.amount) !== initial.amount)
+
+  async function handleSave(extra = {}) {
     if (!form.amount || Number(form.amount) <= 0) return alert('Ingresá un monto válido')
     if (!form.date) return alert('Seleccioná una fecha')
     if (!form.walletId) return alert('Seleccioná un medio de pago')
@@ -87,6 +91,8 @@ export default function TxModal({ onClose, initial = null }) {
       subcategory: subs.some(s => s.id === form.subcategory) ? form.subcategory : undefined,
       cuotas: cuotasOn ? Number(form.cuotas) || 1 : 1,
       cuotaActual: cuotasOn ? Number(form.cuotaActual) || 1 : 1,
+      ...(isYieldTx && { yieldManual }),
+      ...extra,
     })
     setSaving(false)
     onClose()
@@ -120,6 +126,14 @@ export default function TxModal({ onClose, initial = null }) {
       <TypeToggle value={form.type} onChange={changeType} />
 
       {/* Amount */}
+      {isYieldTx && (
+        <div className={styles.yieldNote} role="note">
+          {form.yieldManual
+            ? <>Monto corregido a mano: Flujo no lo recalcula. <button type="button" className={styles.yieldReset} onClick={() => handleSave({ yieldManual: false })}>Volver al cálculo de Flujo</button></>
+            : 'Rendimiento calculado por Flujo. Si la billetera pagó otro monto, cambialo: Flujo va a respetar el tuyo.'}
+        </div>
+      )}
+
       <div className={styles.amountGroup}>
         <label className={styles.amountLabel} htmlFor="tx-amount">Monto</label>
         <div className={styles.amountWrap}>
@@ -249,7 +263,7 @@ export default function TxModal({ onClose, initial = null }) {
         {isEdit && (
           <Button variant="danger" size="sm" onClick={handleDelete}>Eliminar</Button>
         )}
-        <Button variant="primary" size="lg" onClick={handleSave} disabled={saving} className={styles.saveBtn}>
+        <Button variant="primary" size="lg" onClick={() => handleSave()} disabled={saving} className={styles.saveBtn}>
           {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Registrar'}
         </Button>
       </div>

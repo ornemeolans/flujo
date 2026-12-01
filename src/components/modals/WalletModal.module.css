@@ -19,3 +19,6 @@
   color: var(--text2);
   font-size: 12.5px;
 }
+
+/* Explica de dónde sale la TNA automática */
+.autoHint { margin: -4px 0 14px; font-size: 12px; line-height: 1.45; color: var(--text3); }

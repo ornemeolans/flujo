@@ -136,3 +136,25 @@
   align-items: center;
 }
 .saveBtn { flex: 1; }
+
+/* Rendimientos: aviso de cálculo automático o corrección manual */
+.yieldNote {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-dim);
+  color: var(--text2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.yieldReset {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

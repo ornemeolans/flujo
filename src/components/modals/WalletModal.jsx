@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useStore } from '@/store'
 import { Modal, Input, Select, Switch, Button, ColorGrid, IconGrid } from '@/components/ui'
-import { WALLET_TYPES, WALLET_ICONS, PALETTE, fmt2 } from '@/utils'
+import { WALLET_TYPES, WALLET_ICONS, PALETTE, fmt2, formatDate } from '@/utils'
 import styles from './WalletModal.module.css'
 
 const DEFAULT = {
@@ -13,13 +13,14 @@ const DEFAULT = {
 const SAVINGS_DEFAULT = { ...DEFAULT, type: 'savings', icon: '💰', color: '#4F9A7A' }
 
 export default function WalletModal({ onClose, initial = null, savings = false, preset = null }) {
-  const { saveWallet, deleteWallet } = useStore()
+  const { saveWallet, deleteWallet, refreshAutoRates } = useStore()
   const isEdit = !!initial
-  const [form, setForm] = useState(initial ? {
-    ...initial,
-    initialBalance: String(initial.initialBalance ?? 0),
-    tna: String(initial.tna ?? ''),
-  } : preset ? { ...DEFAULT, ...preset } : savings ? SAVINGS_DEFAULT : DEFAULT)
+  const [form, setForm] = useState(() => {
+    if (initial) return { ...initial, initialBalance: String(initial.initialBalance ?? 0), tna: String(initial.tna ?? '') }
+    const base = preset ? { ...DEFAULT, ...preset } : savings ? SAVINGS_DEFAULT : DEFAULT
+    // Una billetera nueva de Mercado Pago propone la TNA automática
+    return /mercado pago/i.test(base.entityName ?? '') ? { ...base, tnaAuto: 'mercado-fondo' } : base
+  })
   const [saving, setSaving] = useState(false)
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -37,7 +38,10 @@ export default function WalletModal({ onClose, initial = null, savings = false, 
       id: initial?.id,
       initialBalance: Number(form.initialBalance) || 0,
       tna: Number(form.tna) || 0,
+      tnaAuto: form.tnaEnabled && form.tnaAuto ? 'mercado-fondo' : undefined,
     })
+    // Con la TNA automática, la tasa del día se aplica al guardar (si hay conexión)
+    if (form.tnaEnabled && form.tnaAuto) await refreshAutoRates()
     setSaving(false)
     onClose()
   }
@@ -96,16 +100,30 @@ export default function WalletModal({ onClose, initial = null, savings = false, 
       />
 
       {form.tnaEnabled && (
-        <Input
-          label="TNA (%)"
-          type="number"
-          inputMode="decimal"
-          placeholder="Ej: 120"
-          step="0.1"
-          value={form.tna}
-          onChange={e => set('tna', e.target.value)}
-          hint={monthlyYield != null ? `Rendimiento est. mensual: +${fmt2(monthlyYield)}` : undefined}
-        />
+        <>
+          <Switch
+            label="Actualizar la TNA sola (Mercado Pago)"
+            checked={!!form.tnaAuto}
+            onChange={v => set('tnaAuto', v ? 'mercado-fondo' : undefined)}
+          />
+          {form.tnaAuto && (
+            <p className={styles.autoHint}>
+              Para la cuenta y las reservas de Mercado Pago: la tasa sale cada día hábil de Mercado Fondo, el fondo donde invierte la cuenta.
+              {initial?.tnaAuto && initial.tnaChangedAt && ` Última: ${initial.tna}% desde el ${formatDate(initial.tnaChangedAt)}.`}
+            </p>
+          )}
+          <Input
+            label="TNA (%)"
+            type="number"
+            inputMode="decimal"
+            placeholder="Ej: 120"
+            step="0.01"
+            value={form.tna}
+            disabled={!!form.tnaAuto}
+            onChange={e => set('tna', e.target.value)}
+            hint={monthlyYield != null ? `Rendimiento est. mensual: +${fmt2(monthlyYield)}` : undefined}
+          />
+        </>
       )}
 
       <div className={styles.actions}>

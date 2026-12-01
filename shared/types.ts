@@ -21,6 +21,8 @@ export interface Wallet extends SyncMeta {
   /** Tasas anteriores: cada una rige desde `from` */
   tnaHistory?: { tna: number; from: ISODate }[]
   tnaChangedAt?: ISODate
+  /** La TNA se actualiza sola desde esta fuente (Mercado Fondo para Mercado Pago) */
+  tnaAuto?: 'mercado-fondo'
   /** Ya pasó por la migración a Ahorros: no se vuelve a clasificar por nombre */
   savingsReviewed?: boolean
   /** Entidad del BCRA (Régimen de Transparencia) */
@@ -67,6 +69,8 @@ export interface Transaction extends SyncMeta {
   /** Tarjeta: cuotas ya pagadas en resúmenes */
   paidCuotas?: number
   isYield?: boolean
+  /** Rendimiento corregido a mano: no se recalcula */
+  yieldManual?: boolean
   isTransfer?: boolean
   transferPairId?: string | null
   isCardPayment?: boolean

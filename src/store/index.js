@@ -6,6 +6,7 @@ import { pendingLoanPayments, loanCreditId } from '@shared/loans'
 import { periodKey, closeDayFor, addMonths } from '@shared/cards'
 import { localISO, addDays } from '@shared/dates'
 import { txCategory } from '@/utils'
+import { fetchMercadoFondoRate, withRateFrom } from '@/rates'
 
 const today = () => localISO()
 
@@ -16,6 +17,8 @@ const today = () => localISO()
 // Ids determinísticos por billetera y día: dos dispositivos con los mismos datos
 // generan los mismos registros, y solo se escriben los días que cambiaron.
 // Respeta tnaHistory: [{tna, from}]; un cambio de tasa rige desde el día siguiente.
+// Un rendimiento corregido a mano (yieldManual) no se recalcula: se respeta su monto,
+// por ejemplo el que pagó de verdad la billetera.
 export function tnaForDate(wallet, dateStr) {
   // La tasa actual rige desde tnaChangedAt; antes, la del historial
   if (wallet.tnaChangedAt && dateStr >= wallet.tnaChangedAt) return wallet.tna
@@ -64,9 +67,13 @@ export function planYields(wallets, transactions, todayStr = today()) {
 
     for (let day = start; day < todayStr; day = addDays(day, 1)) {
       balance += movesByDay.get(day) ?? 0
+      const current = yieldByDay.get(day)
+      if (current?.yieldManual) {
+        balance += current.amount
+        continue
+      }
       const tna = tnaForDate(wallet, day)
       const amount = tna > 0 && balance > 0 ? Math.round(balance * (tna / 100 / 365) * 100) / 100 : 0
-      const current = yieldByDay.get(day)
 
       if (amount > 0) {
         const desc = `Rendimiento diario (TNA ${tna}%)`
@@ -154,6 +161,24 @@ export const useStore = create((set, get) => ({
 
     await syncYields(wallets)
     set({ transactions: await getAll(STORES.TRANSACTIONS) })
+
+    // Sin esperar: la tasa llega de una API externa y la app ya puede mostrarse
+    get().refreshAutoRates()
+  },
+
+  // TNA automática (Mercado Fondo) para las billeteras que la tienen activada
+  async refreshAutoRates(fetcher) {
+    const auto = get().wallets.filter(w => w.tnaEnabled && w.tnaAuto === 'mercado-fondo')
+    if (!auto.length) return 0
+    const rate = await fetchMercadoFondoRate(fetcher)
+    if (!rate) return 0
+    const updated = auto.map(w => withRateFrom(w, rate)).filter(Boolean)
+    if (!updated.length) return 0
+    await putMany(STORES.WALLETS, updated)
+    const wallets = await getAll(STORES.WALLETS)
+    set({ wallets })
+    if (await syncYields(wallets)) set({ transactions: await getAll(STORES.TRANSACTIONS) })
+    return updated.length
   },
 
   // Re-lee IndexedDB (p. ej. después de recibir cambios de otro dispositivo)
