@@ -2,7 +2,7 @@ import { useState, useMemo, Fragment } from 'react'
 import { useStore } from '@/store'
 import { Modal, Input, Select, Switch, Button } from '@/components/ui'
 import { fmt2, formatDate } from '@/utils'
-import { localISO, loanDueDate, loanCuotaAmount, sortedRateChanges, tnaForCuota, lenderDefaults } from '@shared/loans'
+import { localISO, loanDueDate, loanCuotaAmount, sortedRateChanges, tnaForCuota, lenderDefaults, loanPaymentId } from '@shared/loans'
 import { EntityPicker, KIND_ICON } from '@/components/bcra/EntityPicker'
 import { useCatalog } from '@/components/bcra/useCatalog'
 import styles from './LoanModal.module.css'
@@ -21,6 +21,57 @@ const KIND_LABEL = { bank: 'Banco', fintech: 'Financiera o billetera' }
 function LenderPicker({ onSelect, onManual }) {
   const catalog = useCatalog()
   return <EntityPicker catalog={catalog} filter={e => e.hasLoans} onSelect={onSelect} onManual={onManual} manualLabel="No está en la lista: escribirla" />
+}
+
+// Pagar la próxima cuota antes del vencimiento: se registra con el mismo id que el débito
+// automático, así ese día no se vuelve a descontar
+function EarlyPayment({ loan, cuota, wallets }) {
+  const { saveTransaction } = useStore()
+  const [open, setOpen] = useState(false)
+  const [pay, setPay] = useState({ date: localISO(), amount: String(cuota.amount), walletId: loan.walletId })
+  const [busy, setBusy] = useState(false)
+  const setP = (k, v) => setPay(p => ({ ...p, [k]: v }))
+
+  async function register() {
+    const amount = Number(pay.amount)
+    if (!(amount > 0)) return alert('Ingresá un monto válido')
+    setBusy(true)
+    await saveTransaction({
+      id: loanPaymentId(loan.id, cuota.n), type: 'expense', amount, walletId: pay.walletId,
+      category: 'loan', date: pay.date, desc: `Cuota ${cuota.n}/${loan.cuotas} · ${loan.name} (adelantada)`,
+      cuotas: 1, cuotaActual: 1, createdAt: pay.date, createdTime: Date.now(), loanId: loan.id, loanCuota: cuota.n,
+    })
+    setBusy(false)
+    setOpen(false)
+  }
+
+  return (
+    <section className={styles.early} aria-label="Próxima cuota">
+      <div className={styles.earlyHead}>
+        <div>
+          <div className={styles.earlyTitle}>Cuota {cuota.n} de {loan.cuotas} · {fmt2(cuota.amount)}</div>
+          <div className={styles.earlySub}>Vence el {formatDate(cuota.date)}</div>
+        </div>
+        {!open && <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>Pagar antes</Button>}
+      </div>
+      {open && (
+        <>
+          <div className={styles.earlyGrid}>
+            <Input label="Fecha del pago" type="date" value={pay.date} max={cuota.date} onChange={e => setP('date', e.target.value)} />
+            <Input label="Monto pagado" type="number" inputMode="decimal" prefix="$" value={pay.amount} onChange={e => setP('amount', e.target.value)} />
+          </div>
+          <Select label="Pagada desde" value={pay.walletId} onChange={e => setP('walletId', e.target.value)}>
+            {wallets.map(w => <option key={w.id} value={w.id}>{w.icon} {w.name}</option>)}
+          </Select>
+          <p className={styles.earlySub}>Se descuenta del saldo ese día y no se vuelve a debitar el {formatDate(cuota.date)}. Si por pagar antes te cobraron menos, cambiá el monto.</p>
+          <div className={styles.earlyActions}>
+            <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button variant="primary" size="sm" onClick={register} disabled={busy}>Registrar el pago</Button>
+          </div>
+        </>
+      )}
+    </section>
+  )
 }
 
 export default function LoanModal({ onClose, initial = null }) {
@@ -149,6 +200,8 @@ export default function LoanModal({ onClose, initial = null }) {
 
   return (
     <Modal title={isEdit ? 'Editar Préstamo' : 'Nuevo Préstamo'} onClose={onClose}>
+      {isEdit && first && <EarlyPayment loan={{ ...initial, ...loan }} cuota={first} wallets={wallets} />}
+
       <div className={styles.formGroup}>
         <span className={styles.label}>Entidad que da el préstamo</span>
         {lenderStep === 'list' && (

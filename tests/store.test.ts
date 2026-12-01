@@ -149,6 +149,11 @@ describe('orden de las billeteras', () => {
     expect(selectors.sortByBalance(wallets, [income(5000)]).map(w => w.id)).toEqual(['vacia', 'llena'])
   })
 
+  it('para pagar, los ahorros van al final aunque tengan más saldo', () => {
+    const wallets = [wallet('banco', 5000), { ...wallet('ahorro', 900_000), type: 'savings' as const }, wallet('mp', 20_000)]
+    expect(selectors.sortForPayment(wallets, []).map(w => w.id)).toEqual(['mp', 'banco', 'ahorro'])
+  })
+
   it('a igual saldo mantiene el orden original', () => {
     const wallets = [wallet('a', 0), wallet('b', 0), wallet('c', 0)]
     expect(selectors.sortByBalance(wallets, []).map(w => w.id)).toEqual(['a', 'b', 'c'])

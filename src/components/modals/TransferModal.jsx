@@ -6,8 +6,8 @@ import styles from './TransferModal.module.css'
 
 export default function TransferModal({ onClose }) {
   const { wallets: allWallets, transactions, transfer } = useStore()
-  // Sale por defecto de la de más saldo
-  const [wallets] = useState(() => selectors.sortByBalance(allWallets, transactions))
+  // Sale por defecto de la cuenta de más saldo (los ahorros van al final)
+  const [wallets] = useState(() => selectors.sortForPayment(allWallets, transactions))
   const [form, setForm] = useState({
     fromId: wallets[0]?.id || '',
     toId:   wallets[1]?.id || wallets[0]?.id || '',

@@ -464,6 +464,13 @@ export const selectors = {
       .map(({ wallet }) => wallet)
   },
 
+  // Para elegir de dónde sale la plata: primero las cuentas del día a día (la de más
+  // saldo propuesta por defecto) y los ahorros al final, aunque tengan más
+  sortForPayment(wallets, transactions) {
+    const sorted = selectors.sortByBalance(wallets, transactions)
+    return [...sorted.filter(w => !selectors.isSavings(w)), ...sorted.filter(w => selectors.isSavings(w))]
+  },
+
   isSavings(wallet) {
     return wallet.type === 'savings'
   },

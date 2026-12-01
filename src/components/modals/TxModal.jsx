@@ -21,8 +21,8 @@ const DEFAULT_TX = {
 
 export default function TxModal({ onClose, initial = null }) {
   const { wallets: allWallets, cards, transactions, saveTransaction, deleteTransaction } = useStore()
-  // La de más saldo primero: es la que se propone por defecto
-  const wallets = useMemo(() => selectors.sortByBalance(allWallets, transactions), [allWallets, transactions])
+  // La cuenta de más saldo primero (la propuesta por defecto); los ahorros al final
+  const wallets = useMemo(() => selectors.sortForPayment(allWallets, transactions), [allWallets, transactions])
   const isEdit = !!initial
 
   // Un movimiento con una categoría anterior se muestra con la que la reemplazó

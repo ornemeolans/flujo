@@ -2,6 +2,17 @@ import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import bcra from '../tests/fixtures/bcra.json' with { type: 'json' }
 
+// Los tests que miran "el mes actual" necesitan que ya tenga movimientos: a principio de
+// mes (la demo todavía no tiene gastos ni rendimientos) el reloj se fija a mitad del mes anterior.
+// Devuelve el "ahora" que ve la app, para calcular fechas relativas igual que ella.
+async function midMonth(page: Page): Promise<number> {
+  const now = new Date()
+  if (now.getDate() >= 12) return now.getTime()
+  const fixed = new Date(now.getFullYear(), now.getMonth() - 1, 20, 15)
+  await page.clock.setFixedTime(fixed)
+  return fixed.getTime()
+}
+
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Principal' }).getByRole('button', { name })
 
 // La API del BCRA se responde con un extracto real: los tests no dependen de que esté en línea
@@ -178,6 +189,7 @@ test('categorías: el formulario muestra las de gasto o las de ingreso según el
 })
 
 test('análisis: tocar una categoría muestra sus gastos del mes', async ({ page }) => {
+  await midMonth(page)
   await page.goto('/analytics?demo=1')
   await page.getByRole('button', { name: /^Ver los gastos de Alimentación/ }).click()
   const dialog = page.getByRole('dialog', { name: /Alimentación/ })
@@ -201,11 +213,12 @@ test('el medio de pago propuesto es la billetera con más saldo', async ({ page 
 })
 
 test('rendimientos: TNA automática de Mercado Pago y corrección a mano', async ({ page }) => {
+  const now = await midMonth(page)
   let calls = 0
   await page.route('https://api.argentinadatos.com/**', route => {
     calls++
     const last = route.request().url().endsWith('/ultimo')
-    const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+    const day = (n: number) => new Date(now - n * 86_400_000).toISOString().slice(0, 10)
     return route.fulfill({ json: [{ fondo: 'Mercado Fondo - Clase A', fecha: last ? day(1) : day(2), vcp: last ? 100 * (1 + 0.1843 / 365) : 100 }] })
   })
   await page.goto('/wallets?demo=1')
@@ -286,6 +299,25 @@ test('conciliar con el reporte de Mercado Pago: rendimientos reales y movimiento
   expect(violations.map(v => `${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([])
   await moves.getByRole('button', { name: 'Agregar' }).click()
   await expect(moves).toContainText('No hay diferencias para corregir')
+})
+
+test('préstamo: pagar la próxima cuota antes del vencimiento', async ({ page }) => {
+  await page.goto('/wallets?demo=1')
+  await page.getByRole('button', { name: /Préstamo personal Banco Nación/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Editar Préstamo' })
+  const next = dialog.getByRole('region', { name: 'Próxima cuota' })
+  // Las cuotas vencidas ya se debitaron solas: la próxima es la primera sin pagar
+  await expect(next).toContainText(/Cuota \d+ de 12/)
+  const n = Number((await next.textContent())!.match(/Cuota (\d+) de 12/)![1])
+  await next.getByRole('button', { name: 'Pagar antes' }).click()
+  await expect(next.getByLabel('Fecha del pago')).not.toHaveValue('')
+  await next.getByRole('button', { name: 'Registrar el pago' }).click()
+  // Queda paga: la próxima pasa a ser la siguiente
+  await expect(next).toContainText(`Cuota ${n + 1} de 12`)
+  await page.keyboard.press('Escape')
+  await expect(page.getByText(`Cuota ${n + 1} de 12`)).toBeVisible()
+  await page.goto('/transactions')
+  await expect(page.getByText(`Cuota ${n}/12 · Préstamo personal Banco Nación (adelantada)`)).toBeVisible()
 })
 
 test('subcategorías: se eligen al cargar el gasto y Análisis las desglosa', async ({ page }) => {
@@ -383,6 +415,7 @@ test('IA: sugiere la categoría y resume el mes con la sesión iniciada', async 
     if (path === '/api/ai/month-summary') return route.fulfill({ json: { summary: 'Gastaste menos que el mes pasado.', tips: ['Poné un tope de $100.000 a Comida.', 'Separá el 10% apenas cobres.'] } })
     return route.fulfill({ json: { cursor: 0, changes: [] } })
   })
+  await midMonth(page)
   // La demo solo carga sin sesión: primero los datos, después la sesión
   await page.goto('/?demo=1')
   await expect(page.getByText('Estás viendo datos de ejemplo')).toBeVisible()

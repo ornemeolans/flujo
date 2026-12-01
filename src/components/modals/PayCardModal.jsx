@@ -6,8 +6,8 @@ import styles from './PayCardModal.module.css'
 
 export default function PayCardModal({ card, onClose }) {
     const { wallets: allWallets, transactions, payCard, currentMonth: m, currentYear: y } = useStore()
-    // Se paga por defecto desde la de más saldo
-    const [wallets] = useState(() => selectors.sortByBalance(allWallets, transactions))
+    // Se paga por defecto desde la cuenta de más saldo (los ahorros van al final)
+    const [wallets] = useState(() => selectors.sortForPayment(allWallets, transactions))
     const [fromWalletId, setFromWalletId] = useState(wallets[0]?.id || '')
     const [saving, setSaving] = useState(false)
 
