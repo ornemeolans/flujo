@@ -258,6 +258,36 @@ test('plazo fijo: elegir el banco completa la tasa y muestra cuánto se cobra al
   await expect(page.getByText('+$15.821,92 al vencer')).toBeVisible()
 })
 
+test('conciliar con el reporte de Mercado Pago: rendimientos reales y movimientos que faltan', async ({ page }) => {
+  // Reporte inventado con el formato real: hora -04, rendimientos de a dos filas
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+  const csv = [
+    'SOURCE_ID;PAYMENT_METHOD_TYPE;TRANSACTION_TYPE;TRANSACTION_AMOUNT;TRANSACTION_DATE;FEE_AMOUNT;SETTLEMENT_DATE;REAL_AMOUNT;TAXES_AMOUNT;BUSINESS_UNIT;SUB_UNIT;MONEY_RELEASE_DATE',
+    `y1;;SETTLEMENT;150.00;${day(3)}T23:50:00.000-04:00;0.00;${day(3)}T23:50:00.000-04:00;150.00;0.00;;;`,
+    `y1;;SETTLEMENT;0.50;${day(3)}T23:50:00.000-04:00;0.00;${day(3)}T23:50:00.000-04:00;0.50;0.00;;;`,
+    `m1;available_money;SETTLEMENT;-4321.00;${day(2)}T12:00:00.000-04:00;0.00;${day(2)}T12:00:00.000-04:00;-4321.00;0.00;Mercado Pago;QR;`,
+  ].join('\n')
+
+  await page.goto('/wallets?demo=1')
+  await page.getByRole('button', { name: /Mercado Pago/ }).first().click()
+  await page.getByRole('button', { name: /Conciliar con el reporte de Mercado Pago/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Conciliar con Mercado Pago' })
+  await dialog.getByLabel(/Elegir el reporte/).setInputFiles({ name: 'settlement.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+
+  const yields = dialog.getByRole('region', { name: 'Rendimientos' })
+  await expect(yields).toContainText('Mercado Pago $150,50')
+  await yields.getByRole('button', { name: 'Usar los montos de Mercado Pago' }).click()
+  await expect(dialog.getByRole('status')).toContainText('Listo')
+  await expect(yields).toContainText('Ya coinciden')
+
+  const moves = dialog.getByRole('region', { name: 'Movimientos' })
+  await expect(moves).toContainText('-$4.321,00')
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(v => `${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([])
+  await moves.getByRole('button', { name: 'Agregar' }).click()
+  await expect(moves).toContainText('No hay diferencias para corregir')
+})
+
 test('subcategorías: se eligen al cargar el gasto y Análisis las desglosa', async ({ page }) => {
   await page.goto('/?demo=1')
   await page.getByRole('button', { name: 'Nueva transacción' }).click()

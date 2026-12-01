@@ -4,6 +4,7 @@ import { Modal, Input, Select, Switch, Button, ColorGrid, IconGrid } from '@/com
 import { WALLET_TYPES, WALLET_ICONS, PALETTE, fmt2, formatDate, today } from '@/utils'
 import { RATE_SOURCES, rateSource, suggestSource, fetchFixedTermBanks } from '@/rates'
 import { fixedTermMaturity, fixedTermCapital, fixedTermInterest } from '@/fixedTerm'
+import ReconcileModal from './ReconcileModal'
 import styles from './WalletModal.module.css'
 
 const DEFAULT = {
@@ -68,6 +69,8 @@ export default function WalletModal({ onClose, initial = null, savings = false, 
   }
 
   const autoSource = rateSource(form.tnaAuto)
+  const [reconciling, setReconciling] = useState(false)
+  const canReconcile = isEdit && (initial.tnaAuto === 'mercado-fondo' || suggestSource(initial)?.id === 'mercado-fondo')
 
   async function handleSave() {
     if (!form.name.trim()) return alert('Ingresá un nombre')
@@ -89,6 +92,8 @@ export default function WalletModal({ onClose, initial = null, savings = false, 
     setSaving(false)
     onClose()
   }
+
+  if (reconciling) return <ReconcileModal account={initial} onClose={onClose} />
 
   async function handleDelete() {
     if (!confirm(`¿Eliminar "${form.name}"? Se borrarán también sus transacciones.`)) return
@@ -204,6 +209,12 @@ export default function WalletModal({ onClose, initial = null, savings = false, 
             </p>
           )}
         </>
+      )}
+
+      {canReconcile && (
+        <button type="button" className={styles.reconcile} onClick={() => setReconciling(true)}>
+          📄 Conciliar con el reporte de Mercado Pago
+        </button>
       )}
 
       <div className={styles.actions}>

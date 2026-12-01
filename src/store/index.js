@@ -368,6 +368,12 @@ export const useStore = create((set, get) => ({
     return item
   },
 
+  // Varios movimientos de una vez (p. ej. al conciliar con un reporte); sin transferencias
+  async saveTransactions(list) {
+    await putMany(STORES.TRANSACTIONS, list.map(t => (t.id ? t : { ...t, id: nanoid(), createdAt: today(), createdTime: Date.now() })))
+    set({ transactions: await getAll(STORES.TRANSACTIONS) })
+  },
+
   async deleteTransaction(id) {
     const pairId = get().transactions.find(t => t.id === id)?.transferPairId
     await remove(STORES.TRANSACTIONS, id)
@@ -423,7 +429,7 @@ export const useStore = create((set, get) => ({
 // ─── Derived selectors (pure, no async) ─────────────────────
 // Recalcula los rendimientos después de cada acción que cambia saldos o tasas,
 // también al recibir cambios de otro dispositivo (refresh)
-const AFFECT_YIELDS = ['refresh', 'saveWallet', 'deleteWallet', 'saveLoan', 'deleteLoan', 'saveTransaction', 'deleteTransaction', 'transfer', 'payCard']
+const AFFECT_YIELDS = ['refresh', 'saveWallet', 'deleteWallet', 'saveLoan', 'deleteLoan', 'saveTransaction', 'saveTransactions', 'deleteTransaction', 'transfer', 'payCard']
 useStore.setState(state => Object.fromEntries(AFFECT_YIELDS.map(name => [name, async (...args) => {
   const result = await state[name](...args)
   // Un plazo fijo creado con fecha pasada ya puede tener el interés vencido
