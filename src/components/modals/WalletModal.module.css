@@ -22,3 +22,7 @@
 
 /* Explica de dónde sale la TNA automática */
 .autoHint { margin: -4px 0 14px; font-size: 12px; line-height: 1.45; color: var(--text3); }
+
+/* Plazo fijo */
+.twoCols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.linkBtn { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

@@ -6,7 +6,8 @@ import { pendingLoanPayments, loanCreditId } from '@shared/loans'
 import { periodKey, closeDayFor, addMonths } from '@shared/cards'
 import { localISO, addDays } from '@shared/dates'
 import { txCategory } from '@/utils'
-import { fetchMercadoFondoRate, withRateFrom } from '@/rates'
+import { fetchRates, withRateFrom, fetchFixedTermBanks } from '@/rates'
+import { planFixedTerms, fixedTermMaturity } from '@/fixedTerm'
 
 const today = () => localISO()
 
@@ -48,7 +49,7 @@ export function planYields(wallets, transactions, todayStr = today()) {
   const removals = []
 
   for (const wallet of wallets) {
-    if (!wallet.tnaEnabled) continue
+    if (!wallet.tnaEnabled || wallet.fixedTerm) continue // el plazo fijo rinde al vencer
     const start = yieldStart(wallet)
     if (!start || start >= todayStr) continue
 
@@ -100,6 +101,16 @@ export function planYields(wallets, transactions, todayStr = today()) {
     }
   }
   return { writes, removals }
+}
+
+// Plazos fijos: intereses vencidos y renovaciones. `banks` trae la tasa vigente de cada
+// banco para renovar; sin ella, el plazo nuevo repite la tasa anterior.
+async function syncFixedTerms(wallets, banks = []) {
+  const rateFor = entity => banks.find(b => b.entity === entity)?.tna
+  const { interests, renewed } = planFixedTerms(wallets, await getAll(STORES.TRANSACTIONS), today(), rateFor)
+  await putMany(STORES.TRANSACTIONS, interests)
+  await putMany(STORES.WALLETS, renewed)
+  return interests.length + renewed.length
 }
 
 async function syncYields(wallets) {
@@ -159,6 +170,10 @@ export const useStore = create((set, get) => ({
     // Debitar cuotas vencidas antes de calcular rendimientos (afectan el saldo)
     await accrueLoanPayments(loans.filter(l => wallets.some(w => w.id === l.walletId)))
 
+    // Plazos fijos vencidos; para renovar se busca la tasa del día del banco
+    const renewing = wallets.some(w => w.fixedTerm?.autoRenew && fixedTermMaturity(w.fixedTerm) <= today())
+    if (await syncFixedTerms(wallets, renewing ? await fetchFixedTermBanks() : [])) set({ wallets: await getAll(STORES.WALLETS) })
+
     await syncYields(wallets)
     set({ transactions: await getAll(STORES.TRANSACTIONS) })
 
@@ -166,13 +181,12 @@ export const useStore = create((set, get) => ({
     get().refreshAutoRates()
   },
 
-  // TNA automática (Mercado Fondo) para las billeteras que la tienen activada
+  // TNA automática para las billeteras que la tienen activada (cada una con su fuente)
   async refreshAutoRates(fetcher) {
-    const auto = get().wallets.filter(w => w.tnaEnabled && w.tnaAuto === 'mercado-fondo')
+    const auto = get().wallets.filter(w => w.tnaEnabled && w.tnaAuto && !w.fixedTerm)
     if (!auto.length) return 0
-    const rate = await fetchMercadoFondoRate(fetcher)
-    if (!rate) return 0
-    const updated = auto.map(w => withRateFrom(w, rate)).filter(Boolean)
+    const rates = await fetchRates([...new Set(auto.map(w => w.tnaAuto))], fetcher)
+    const updated = auto.map(w => rates[w.tnaAuto] && withRateFrom(w, rates[w.tnaAuto])).filter(Boolean)
     if (!updated.length) return 0
     await putMany(STORES.WALLETS, updated)
     const wallets = await getAll(STORES.WALLETS)
@@ -412,6 +426,8 @@ export const useStore = create((set, get) => ({
 const AFFECT_YIELDS = ['refresh', 'saveWallet', 'deleteWallet', 'saveLoan', 'deleteLoan', 'saveTransaction', 'deleteTransaction', 'transfer', 'payCard']
 useStore.setState(state => Object.fromEntries(AFFECT_YIELDS.map(name => [name, async (...args) => {
   const result = await state[name](...args)
+  // Un plazo fijo creado con fecha pasada ya puede tener el interés vencido
+  if (await syncFixedTerms(useStore.getState().wallets)) useStore.setState({ wallets: await getAll(STORES.WALLETS), transactions: await getAll(STORES.TRANSACTIONS) })
   if (await syncYields(useStore.getState().wallets)) useStore.setState({ transactions: await getAll(STORES.TRANSACTIONS) })
   return result
 }])))

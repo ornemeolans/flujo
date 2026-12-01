@@ -211,7 +211,8 @@ test('rendimientos: TNA automática de Mercado Pago y corrección a mano', async
   await page.goto('/wallets?demo=1')
   await page.getByRole('button', { name: /Mercado Pago/ }).first().click()
   const form = page.getByRole('dialog', { name: /Editar/ })
-  await form.getByRole('switch', { name: 'Actualizar la TNA sola (Mercado Pago)' }).click()
+  await form.getByRole('switch', { name: 'Actualizar la TNA sola' }).click()
+  await expect(form.getByLabel('De dónde sale la tasa')).toHaveValue('mercado-fondo')
   await expect(form.getByLabel('TNA (%)')).toBeDisabled()
   await form.getByRole('button', { name: 'Guardar cambios' }).click()
   await expect(form).toBeHidden()
@@ -229,6 +230,32 @@ test('rendimientos: TNA automática de Mercado Pago y corrección a mano', async
   await tx.getByRole('button', { name: 'Guardar cambios' }).click()
   await page.getByRole('button', { name: /Rendimiento diario/ }).filter({ hasText: '123' }).first().click()
   await expect(page.getByRole('dialog').getByRole('note')).toContainText('Monto corregido a mano')
+})
+
+test('plazo fijo: elegir el banco completa la tasa y muestra cuánto se cobra al vencer', async ({ page }) => {
+  await page.route('https://api.argentinadatos.com/**', route => route.fulfill({ json: [
+    { entidad: 'BANCO DE LA NACION ARGENTINA', tnaClientes: 0.1925 },
+    { entidad: 'BANCO DE GALICIA Y BUENOS AIRES S.A.', tnaClientes: 0.1825 },
+  ] }))
+  await page.goto('/wallets')
+  await page.getByRole('button', { name: 'Nueva: Mis billeteras' }).click()
+  await page.getByRole('button', { name: 'No está en la lista: cargarla a mano' }).click()
+  // Al elegir Ahorros, el título pasa a "Nueva cuenta de ahorro"
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Nombre').fill('Plazo fijo Nación')
+  await form.getByLabel('Tipo').selectOption('savings')
+  await form.getByLabel('Saldo Inicial').fill('1000000')
+  await form.getByLabel('Rendimiento').selectOption('fixed')
+  await form.getByLabel('Banco').selectOption({ label: 'Banco de la Nacion Argentina · 19.25%' })
+  await expect(form.getByLabel('TNA del plazo fijo (%)')).toHaveValue('19.25')
+  // 1.000.000 × 19,25% × 30 ÷ 365
+  await expect(form.getByRole('status')).toContainText('vas a cobrar +$15.821,92 de interés sobre $1.000.000,00')
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.map(v => `${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([])
+  await form.getByRole('button', { name: /Crear/ }).click()
+  await expect(form).toBeHidden()
+  await expect(page.getByText(/Plazo fijo 19.25% · vence/)).toBeVisible()
+  await expect(page.getByText('+$15.821,92 al vencer')).toBeVisible()
 })
 
 test('subcategorías: se eligen al cargar el gasto y Análisis las desglosa', async ({ page }) => {

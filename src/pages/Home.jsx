@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore, selectors } from '@/store'
-import { fmt2, fmt, MONTHS_SHORT } from '@/utils'
+import { fmt2, fmt, MONTHS_SHORT, formatDate } from '@/utils'
+import { fixedTermSummary } from '@/fixedTerm'
 import { Section, Card, Empty, Button, pressable } from '@/components/ui'
 import { useAuth } from '@/store/auth'
 import { isDemoId } from '@/demo'
@@ -227,6 +228,7 @@ function Money({ value }) {
 function WalletRow({ wallet, transactions, onClick }) {
   const bal    = selectors.walletBalance(wallet, transactions)
   const yield_ = selectors.walletMonthlyYield(wallet, transactions)
+  const term   = wallet.fixedTerm && fixedTermSummary(wallet, transactions, formatDate)
   return (
     <div className={styles.walletRow} {...pressable(onClick)}>
       <div className={styles.walletIcon} style={{ '--tint': wallet.color || '#178C9E' }} aria-hidden="true">
@@ -234,11 +236,11 @@ function WalletRow({ wallet, transactions, onClick }) {
       </div>
       <div className={styles.walletInfo}>
         <div className={styles.walletName}>{wallet.name}</div>
-        {wallet.tnaEnabled && <div className={styles.walletTna}>TNA {wallet.tna}%</div>}
+        {term ? <div className={styles.walletTna}>{term.line}</div> : wallet.tnaEnabled && <div className={styles.walletTna}>TNA {wallet.tna}%</div>}
       </div>
       <div className={styles.walletRight}>
         <div className={`${styles.walletBal} ${bal < 0 ? styles.neg : ''}`}>{fmt2(bal)}</div>
-        {yield_ > 0 && <div className={styles.walletYield}>+{fmt2(yield_)}/mes</div>}
+        {term?.pending > 0 ? <div className={styles.walletYield}>+{fmt2(term.pending)} al vencer</div> : yield_ > 0 && <div className={styles.walletYield}>+{fmt2(yield_)}/mes</div>}
       </div>
     </div>
   )

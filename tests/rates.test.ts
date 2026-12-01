@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { tnaBetween, withRateFrom, fetchMercadoFondoRate } from '@/rates'
+import { tnaBetween, withRateFrom, fetchRates, apyToTna, suggestSource, fetchFixedTermBanks, RATE_SOURCES } from '@/rates'
 import { useStore } from '@/store'
 import { wipeLocal } from '@/db'
 import { localISO } from '@shared/dates'
@@ -15,10 +15,15 @@ const V27 = { fecha: '2026-11-27', vcp: 26605.944 }
 const fund = (row: { fecha: string; vcp: number }) => [
   { fondo: 'Otro FCI', fecha: row.fecha, vcp: 1 },
   { fondo: 'Mercado Fondo - Clase A', ...row },
+  { fondo: 'Cocos Ahorro - Clase A', fecha: row.fecha, vcp: row.fecha === V26.fecha ? 1000 : 1000 * (1 + 0.2 / 365) },
+]
+const EXCHANGES = [
+  { entidad: 'letsbit', rendimientos: [{ moneda: 'USDT', apy: 5, fecha: '2026-11-30' }, { moneda: 'ARS', apy: 19, fecha: '2026-11-29' }, { moneda: 'ARS', apy: 20.45, fecha: '2026-11-30' }] },
 ]
 const fakeFetch = (last: object, prev: object, calls: string[] = []) =>
   (async (url: string) => {
     calls.push(url)
+    if (url.endsWith('/rendimientos')) return { ok: true, json: async () => EXCHANGES }
     return { ok: true, json: async () => fund((url.endsWith('/ultimo') ? last : prev) as never) }
   }) as unknown as typeof fetch
 
@@ -57,14 +62,57 @@ describe('TNA de Mercado Fondo', () => {
 
   it('consulta la API una vez y usa la caché después', async () => {
     const calls: string[] = []
-    expect(await fetchMercadoFondoRate(fakeFetch(V27, V26, calls))).toEqual({ from: '2026-11-26', tna: 18.43 })
-    expect(await fetchMercadoFondoRate(fakeFetch(V19, V18, calls))).toEqual({ from: '2026-11-26', tna: 18.43 })
+    expect(await fetchRates(['mercado-fondo'], fakeFetch(V27, V26, calls))).toMatchObject({ 'mercado-fondo': { from: '2026-11-26', tna: 18.43 } })
+    expect(await fetchRates(['mercado-fondo'], fakeFetch(V19, V18, calls))).toMatchObject({ 'mercado-fondo': { from: '2026-11-26', tna: 18.43 } })
     expect(calls).toHaveLength(2)
   })
 
   it('sin conexión no devuelve tasa', async () => {
     const offline = (async () => { throw new TypeError('Failed to fetch') }) as unknown as typeof fetch
-    expect(await fetchMercadoFondoRate(offline)).toBeNull()
+    expect(await fetchRates(['mercado-fondo'], offline)).toEqual({})
+  })
+})
+
+describe('otras fuentes', () => {
+  it('cada fondo usa su propio valor de cuotaparte', async () => {
+    const rates = await fetchRates(['cocos'], fakeFetch(V27, V26))
+    expect(rates.cocos).toEqual({ from: '2026-11-26', tna: 20 })
+  })
+
+  it('los exchanges publican el rendimiento efectivo: se pasa a TNA con el último dato en pesos', async () => {
+    expect(apyToTna(20.45)).toBeCloseTo(18.6, 1)
+    const rates = await fetchRates(['letsbit'], fakeFetch(V27, V26))
+    expect(rates).toEqual({ letsbit: { from: '2026-11-30', tna: apyToTna(20.45) } })
+  })
+
+  it('pide solo lo que hace falta', async () => {
+    const calls: string[] = []
+    await fetchRates(['letsbit'], fakeFetch(V27, V26, calls))
+    expect(calls.map(u => u.split('/finanzas/')[1])).toEqual(['rendimientos'])
+  })
+
+  it('propone la fuente por la entidad o el nombre de la billetera', () => {
+    expect(suggestSource({ name: 'Mercado Pago ', entityName: 'Mercado Pago' })?.id).toBe('mercado-fondo')
+    expect(suggestSource({ name: 'Ualá' })?.id).toBe('uala')
+    expect(suggestSource({ name: 'Ahorros Cocos' })?.id).toBe('cocos')
+    expect(suggestSource({ name: 'Ahorros Vacaciones' })).toBeUndefined()
+    expect(suggestSource({ name: 'Bezza', entityName: 'Bancor (Bezza)' })).toBeUndefined()
+    expect(new Set(RATE_SOURCES.map(s => s.id)).size).toBe(RATE_SOURCES.length)
+  })
+
+  it('plazo fijo: bancos con su TNA a 30 días para clientes, con el nombre limpio', async () => {
+    const rows = [
+      { entidad: 'BANCO DE LA NACION ARGENTINA', tnaClientes: 0.1925 },
+      { entidad: 'BANCO SIN TASA S.A.', tnaClientes: null },
+      { entidad: 'BANCO DE GALICIA Y BUENOS AIRES S.A.', tnaClientes: 0.1825 },
+    ]
+    const fetcher = (async () => ({ ok: true, json: async () => rows })) as unknown as typeof fetch
+    const banks = await fetchFixedTermBanks(fetcher)
+    expect(banks.map(b => [b.entity, b.tna])).toEqual([
+      ['BANCO DE GALICIA Y BUENOS AIRES S.A.', 18.25],
+      ['BANCO DE LA NACION ARGENTINA', 19.25],
+    ])
+    expect(banks[0].name).not.toMatch(/S\.A\./)
   })
 })
 

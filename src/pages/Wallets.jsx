@@ -12,6 +12,7 @@ import LinkModal, { pendingLinks } from '@/components/bcra/LinkModal'
 import bcraStyles from '@/components/bcra/Bcra.module.css'
 import styles from './Wallets.module.css'
 import { fmt2, formatDate } from '@/utils'
+import { fixedTermSummary } from '@/fixedTerm'
 import { loanStatus, localISO } from '@shared/loans'
 
 export default function Wallets() {
@@ -124,6 +125,7 @@ export default function Wallets() {
 function WalletCard({ wallet, transactions, onClick }) {
   const bal    = selectors.walletBalance(wallet, transactions)
   const yield_ = selectors.walletMonthlyYield(wallet, transactions)
+  const term   = wallet.fixedTerm && fixedTermSummary(wallet, transactions, formatDate)
   return (
     <div className={styles.walletCard} {...pressable(onClick)}>
       <div className={styles.icon} style={{ '--tint': wallet.color||'#178C9E' }} aria-hidden="true">
@@ -132,11 +134,11 @@ function WalletCard({ wallet, transactions, onClick }) {
       <div className={styles.info}>
         <div className={styles.name}>{wallet.name}</div>
         <div className={styles.sub}>{wallet.entityName && wallet.entityName !== wallet.name ? wallet.entityName : walletTypeLabel(wallet.type)}</div>
-        {wallet.tnaEnabled && <div className={styles.tna}>TNA {wallet.tna}%</div>}
+        {term ? <div className={styles.tna}>{term.line}</div> : wallet.tnaEnabled && <div className={styles.tna}>TNA {wallet.tna}%</div>}
       </div>
       <div className={styles.right}>
         <div className={`${styles.bal} ${bal < 0 ? styles.neg : ''}`}>{fmt2(bal)}</div>
-        {yield_ > 0 && <div className={styles.yield}>+{fmt2(yield_)}/mes</div>}
+        {term?.pending > 0 ? <div className={styles.yield}>+{fmt2(term.pending)} al vencer</div> : yield_ > 0 && <div className={styles.yield}>+{fmt2(yield_)}/mes</div>}
       </div>
     </div>
   )

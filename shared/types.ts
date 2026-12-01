@@ -21,8 +21,10 @@ export interface Wallet extends SyncMeta {
   /** Tasas anteriores: cada una rige desde `from` */
   tnaHistory?: { tna: number; from: ISODate }[]
   tnaChangedAt?: ISODate
-  /** La TNA se actualiza sola desde esta fuente (Mercado Fondo para Mercado Pago) */
-  tnaAuto?: 'mercado-fondo'
+  /** La TNA se actualiza sola desde esta fuente (id de RATE_SOURCES en src/rates.ts) */
+  tnaAuto?: string
+  /** Plazo fijo: rinde todo al vencer, no día a día */
+  fixedTerm?: FixedTerm
   /** Ya pasó por la migración a Ahorros: no se vuelve a clasificar por nombre */
   savingsReviewed?: boolean
   /** Entidad del BCRA (Régimen de Transparencia) */
@@ -31,6 +33,18 @@ export interface Wallet extends SyncMeta {
   /** Ya se revisó su vínculo con una entidad: no se vuelve a preguntar */
   entityReviewed?: boolean
   createdAt?: ISODate
+}
+
+export interface FixedTerm {
+  /** Día en que se constituye: el capital es el saldo de ese día */
+  start: ISODate
+  days: number
+  tna: number
+  /** Banco (nombre legal del BCRA), para tomar su tasa al renovar */
+  entity?: string
+  bankName?: string
+  /** Al vencer, capital + interés arrancan otro plazo igual */
+  autoRenew?: boolean
 }
 
 export interface CreditCard extends SyncMeta {
@@ -71,6 +85,8 @@ export interface Transaction extends SyncMeta {
   isYield?: boolean
   /** Rendimiento corregido a mano: no se recalcula */
   yieldManual?: boolean
+  /** Interés de un plazo fijo: el día en que se constituyó */
+  fixedTermStart?: ISODate
   isTransfer?: boolean
   transferPairId?: string | null
   isCardPayment?: boolean
