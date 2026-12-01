@@ -10,10 +10,10 @@ const RETRY_STATUS = new Set([429, 500, 503])
 // Mismos ids que CATEGORIES en src/utils (lo comprueba tests/ai-categories.test.ts).
 // Solo las de gasto: sueldo, rendimientos, transferencias y préstamos los genera la app.
 export const EXPENSE_CATEGORIES = {
-  housing: 'Vivienda y servicios: alquiler, expensas, luz, gas, agua, internet, telefonía, muebles, limpieza',
+  housing: 'Vivienda y servicios: alquiler, expensas, luz, gas, agua, internet, telefonía, seguros (hogar, auto), muebles, limpieza',
   food: 'Alimentación: supermercado, almacén, verdulería, carnicería, restaurantes, delivery',
   transport: 'Transporte: nafta, transporte público, peajes, estacionamiento, taxi, mantenimiento del auto',
-  health: 'Salud y cuidado personal: obra social, prepaga, farmacia, médicos, gimnasio, higiene',
+  health: 'Salud y cuidado personal: obra social, prepaga, farmacia, médicos, gimnasio, higiene, peluquería, manicura, uñas, depilación, estética, cejas, pestañas, maquillaje, cosmética',
   leisure: 'Ocio y estilo de vida: salidas, suscripciones, streaming, viajes, ropa, hobbies, tecnología',
   education: 'Educación: cursos, cuotas, libros, capacitaciones',
   other: 'Cualquier otro gasto',
@@ -21,10 +21,10 @@ export const EXPENSE_CATEGORIES = {
 
 // Subcategorías opcionales de cada categoría: mismos ids que `subs` en src/utils (mismo test)
 export const EXPENSE_SUBCATEGORIES = {
-  housing: { rent: 'alquiler', hoa: 'expensas', power: 'luz', gas: 'gas', water: 'agua', internet: 'internet y telefonía' },
+  housing: { rent: 'alquiler', hoa: 'expensas', power: 'luz', gas: 'gas', water: 'agua', internet: 'internet y telefonía', 'home-insurance': 'seguros (hogar, auto)' },
   food: { supermarket: 'supermercado', grocery: 'almacén y verdulería', butcher: 'carnicería', eatout: 'comida afuera y delivery' },
   transport: { fuel: 'combustible', transit: 'transporte público', taxi: 'taxi y apps', parking: 'peajes y estacionamiento', carcare: 'mantenimiento del auto' },
-  health: { insurance: 'obra social o prepaga', pharmacy: 'farmacia', doctor: 'consultas médicas', gym: 'gimnasio', hygiene: 'higiene y cuidado' },
+  health: { insurance: 'obra social o prepaga', pharmacy: 'farmacia', doctor: 'consultas médicas', gym: 'gimnasio', hygiene: 'higiene y cuidado', hair: 'peluquería', nails: 'manicura y uñas', waxing: 'depilación', beauty: 'estética: cejas, pestañas, faciales', makeup: 'maquillaje y cosmética' },
   leisure: { outings: 'salidas', subscriptions: 'suscripciones', trips: 'viajes', clothing: 'ropa', hobbies: 'hobbies', gadgets: 'tecnología' },
   education: { courses: 'cursos', tuition: 'cuotas', books: 'libros', training: 'capacitaciones' },
 }

@@ -61,9 +61,10 @@ export const CATEGORIES: Category[] = [
   { id: 'yield',     icon: '📈', label: 'Inversiones y rendimientos', color: '#2E9E8A', kind: 'income',  hint: 'Intereses, rendimientos de cuentas remuneradas, plazos fijos o dividendos' },
   { id: 'refunds',   icon: '🎁', label: 'Reintegros y extras',        color: '#7D5BA6', kind: 'income',  hint: 'Devoluciones, promos, regalos o reembolsos' },
   // Gastos
-  { id: 'housing',   icon: '🏠', label: 'Vivienda y servicios',       color: '#A3296B', kind: 'expense', hint: 'Alquiler, expensas, luz, gas, agua, internet y telefonía', subs: [
+  { id: 'housing',   icon: '🏠', label: 'Vivienda y servicios',       color: '#A3296B', kind: 'expense', hint: 'Alquiler, expensas, luz, gas, agua, internet, telefonía y seguros', subs: [
     { id: 'rent', label: 'Alquiler' }, { id: 'hoa', label: 'Expensas' }, { id: 'power', label: 'Luz' },
     { id: 'gas', label: 'Gas' }, { id: 'water', label: 'Agua' }, { id: 'internet', label: 'Internet y telefonía' },
+    { id: 'home-insurance', label: 'Seguros' },
   ] },
   { id: 'food',      icon: '🛒', label: 'Alimentación',               color: '#178C9E', kind: 'expense', hint: 'Supermercado, almacén, verdulería, carnicería y comida afuera', subs: [
     { id: 'supermarket', label: 'Supermercado' }, { id: 'grocery', label: 'Almacén y verdulería' },
@@ -73,9 +74,11 @@ export const CATEGORIES: Category[] = [
     { id: 'fuel', label: 'Combustible' }, { id: 'transit', label: 'Transporte público' }, { id: 'taxi', label: 'Taxi y apps' },
     { id: 'parking', label: 'Peajes y estacionamiento' }, { id: 'carcare', label: 'Mantenimiento del auto' },
   ] },
-  { id: 'health',    icon: '🩺', label: 'Salud y cuidado personal',   color: '#4F9A7A', kind: 'expense', hint: 'Obra social o prepaga, farmacia, consultas médicas, gimnasio e higiene', subs: [
+  { id: 'health',    icon: '🩺', label: 'Salud y cuidado personal',   color: '#4F9A7A', kind: 'expense', hint: 'Obra social o prepaga, farmacia, médicos, gimnasio, peluquería, uñas, depilación y estética', subs: [
     { id: 'insurance', label: 'Obra social o prepaga' }, { id: 'pharmacy', label: 'Farmacia' }, { id: 'doctor', label: 'Consultas médicas' },
     { id: 'gym', label: 'Gimnasio' }, { id: 'hygiene', label: 'Higiene y cuidado' },
+    { id: 'hair', label: 'Peluquería' }, { id: 'nails', label: 'Manicura y uñas' }, { id: 'waxing', label: 'Depilación' },
+    { id: 'beauty', label: 'Estética (cejas, pestañas, faciales)' }, { id: 'makeup', label: 'Maquillaje y cosmética' },
   ] },
   { id: 'leisure',   icon: '🎉', label: 'Ocio y estilo de vida',      color: '#D2559A', kind: 'expense', hint: 'Salidas, suscripciones, viajes, ropa y hobbies', subs: [
     { id: 'outings', label: 'Salidas' }, { id: 'subscriptions', label: 'Suscripciones' }, { id: 'trips', label: 'Viajes' },
