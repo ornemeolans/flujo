@@ -320,6 +320,37 @@ test('préstamo: pagar la próxima cuota antes del vencimiento', async ({ page }
   await expect(page.getByText(`Cuota ${n}/12 · Préstamo personal Banco Nación (adelantada)`)).toBeVisible()
 })
 
+test('sesión: se renueva al abrir la app y, si venció, lo avisa en cualquier pantalla', async ({ page }) => {
+  let expired = false
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/auth/me') {
+      return expired
+        ? route.fulfill({ status: 401, json: { error: 'Sesión vencida, volvé a iniciar sesión' } })
+        : route.fulfill({ json: { token: 'renovado', user: { id: 'u', email: 'a@b.c', emailVerified: true } } })
+    }
+    if (path === '/api/config') return route.fulfill({ json: { aiEnabled: true, googleClientId: null } })
+    return route.fulfill({ json: { cursor: 0, changes: [] } })
+  })
+  await page.goto('/')
+  await page.evaluate(() => localStorage.setItem('flujo.session', JSON.stringify({ token: 'viejo', user: { id: 'u', email: 'a@b.c', emailVerified: true } })))
+  await page.reload()
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('flujo.session')!).token)).toBe('renovado')
+
+  expired = true
+  await page.reload()
+  const banner = page.getByRole('status').filter({ hasText: 'Tu sesión venció' })
+  await expect(banner).toBeVisible()
+  // Sigue avisando aunque se cierre y se vuelva a abrir la app
+  await page.reload()
+  await expect(banner).toBeVisible()
+  await nav(page, 'Análisis').click()
+  await expect(banner).toBeVisible()
+  await banner.getByRole('button', { name: 'Iniciar sesión' }).click()
+  await expect(page).toHaveURL(/\/settings$/)
+  await expect(page.getByText('Sesión vencida, volvé a iniciar sesión')).toBeVisible()
+})
+
 test('subcategorías: se eligen al cargar el gasto y Análisis las desglosa', async ({ page }) => {
   await page.goto('/?demo=1')
   await page.getByRole('button', { name: 'Nueva transacción' }).click()

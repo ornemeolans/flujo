@@ -210,8 +210,10 @@ export function createApp({ db, jwtSecret, appUrl, sendMail, googleClientId, cor
     res.json(session(user))
   })
 
+  // También renueva la sesión: quien abre la app seguido no vuelve a iniciar sesión
+  // (el token vence 30 días después del último uso, no del inicio de sesión)
   app.get('/api/auth/me', auth, async (req, res) => {
-    res.json({ user: publicUser(req.user) })
+    res.json(session(req.user))
   })
 
   // Elimina la cuenta: sus registros y tokens se borran en cascada

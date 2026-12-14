@@ -50,6 +50,10 @@ test('registro, login y /me con email y contraseña', async () => {
   assert.equal(login.status, 200)
   const me = await call('/auth/me', { token: login.body.token })
   assert.equal(me.body.user.name, 'Ana')
+  // Renueva la sesión: el token nuevo vence 30 días después de ahora
+  const exp = t => JSON.parse(Buffer.from(t.split('.')[1], 'base64url').toString()).exp
+  assert.ok(exp(me.body.token) * 1000 > Date.now() + 29 * 86_400_000)
+  assert.equal((await call('/auth/me', { token: me.body.token })).status, 200)
 
   assert.equal((await call('/auth/me')).status, 401)
   assert.equal((await call('/auth/me', { token: 'basura' })).status, 401)

@@ -8,6 +8,9 @@ import { useStore } from '@/store'
 // ─── Persistencia de la sesión (localStorage) ───────────────
 const KEY_SESSION = 'flujo.session'
 const KEY_SYNC = 'flujo.sync'
+// La sesión venció: el aviso sigue al cerrar y abrir la app, hasta volver a entrar
+const KEY_EXPIRED = 'flujo.sessionExpired'
+const EXPIRED_MESSAGE = 'Sesión vencida, volvé a iniciar sesión'
 
 function read(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
@@ -29,7 +32,9 @@ export const useAuth = create((set, get) => ({
   token: session?.token ?? null,
   user: session?.user ?? null,
   syncing: false,
-  syncError: null,
+  // Venció la sesión (no la cerró la persona): se avisa hasta volver a entrar
+  sessionExpired: !session?.token && read(KEY_EXPIRED, false),
+  syncError: !session?.token && read(KEY_EXPIRED, false) ? EXPIRED_MESSAGE : null,
   lastSyncAt: read(KEY_SYNC, EMPTY_SYNC).lastSyncAt,
 
   async register({ email, password, name }) {
@@ -67,14 +72,13 @@ export const useAuth = create((set, get) => ({
     const { token } = get()
     if (!token) return
     try {
-      const { user } = await api('/auth/me', { token })
-      write(KEY_SESSION, { token, user })
-      set({ user })
+      // La respuesta trae un token nuevo: la sesión se extiende cada vez que se abre la app
+      const { user, token: renewed } = await api('/auth/me', { token })
+      if (get().token !== token) return // se cerró o cambió la sesión mientras tanto
+      write(KEY_SESSION, { token: renewed ?? token, user })
+      set({ user, token: renewed ?? token })
     } catch (e) {
-      if (e.status === 401) {
-        write(KEY_SESSION, null)
-        set({ token: null, user: null, syncError: 'Sesión vencida, volvé a iniciar sesión' })
-      }
+      if (e.status === 401) expireSession()
     }
   },
 
@@ -87,9 +91,10 @@ export const useAuth = create((set, get) => ({
     }
     // Este dispositivo deja de recibir los avisos de la cuenta
     await disablePush(get().token).catch(() => {})
-    set({ token: null, user: null, syncError: null, lastSyncAt: null })
+    set({ token: null, user: null, syncError: null, lastSyncAt: null, sessionExpired: false })
     write(KEY_SESSION, null)
     write(KEY_SYNC, null)
+    write(KEY_EXPIRED, null)
     await wipeLocal()
     await useStore.getState().refresh()
   },
@@ -103,14 +108,22 @@ export const useAuth = create((set, get) => ({
   syncNow,
 }))
 
+// Los datos locales se conservan (y los cambios sin subir): se mezclan al volver a entrar
+function expireSession() {
+  write(KEY_SESSION, null)
+  write(KEY_EXPIRED, true)
+  useAuth.setState({ token: null, user: null, syncError: EXPIRED_MESSAGE, sessionExpired: true })
+}
+
 async function startSession({ token, user }) {
   // Los datos de ejemplo nunca se suben a la cuenta: se borran antes de que
   // exista un token con el que sincronizar
   if (await purgeLocal(isDemoId)) await useStore.getState().refresh()
   write(KEY_SESSION, { token, user })
+  write(KEY_EXPIRED, null)
   // Cuenta nueva en este dispositivo: subir todo lo local y bajar todo lo remoto
   write(KEY_SYNC, EMPTY_SYNC)
-  useAuth.setState({ token, user, syncError: null, lastSyncAt: null })
+  useAuth.setState({ token, user, syncError: null, lastSyncAt: null, sessionExpired: false })
   syncNow()
 }
 
@@ -129,12 +142,10 @@ async function syncNow() {
         again = false
         await syncOnce()
       } while (again)
-      useAuth.setState({ syncError: null })
+      if (useAuth.getState().token) useAuth.setState({ syncError: null })
     } catch (e) {
       if (e.status === 401) {
-        // Sesión vencida: se conservan los datos locales; se mezclan al volver a entrar
-        write(KEY_SESSION, null)
-        useAuth.setState({ token: null, user: null, syncError: 'Sesión vencida, volvé a iniciar sesión' })
+        expireSession()
       } else {
         useAuth.setState({ syncError: e.message })
       }
