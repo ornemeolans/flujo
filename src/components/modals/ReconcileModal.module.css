@@ -22,6 +22,7 @@
 .subTitle { font-size: 14px; font-weight: 600; margin-top: 4px; }
 .muted { font-size: 12px; line-height: 1.45; color: var(--text3); }
 .ok { font-size: 14px; color: var(--accent); font-weight: 500; }
+.notice { font-size: 13px; line-height: 1.45; color: var(--text2); padding: 10px 12px; border-radius: 10px; background: var(--surface2); }
 
 .rows { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .row, .rowAction {

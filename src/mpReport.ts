@@ -39,8 +39,9 @@ export function parseSettlementReport(text: string): Report | null {
     if (!Number.isFinite(amount) || !date || Number.isNaN(Date.parse(date))) continue
     const id = c[col('SOURCE_ID')]
     if (!c[col('PAYMENT_METHOD_TYPE')]) {
-      // Rendimiento: el pago de la madrugada es del día anterior
-      const day = argDay(date, 6)
+      // Rendimiento: lo que se paga a la madrugada o a la mañana es del día anterior
+      // (a veces llega pasadas las 6, como un pago de las 6:46)
+      const day = argDay(date, 12)
       const entry = yields.get(id) ?? { id, day, amounts: [] }
       entry.amounts.push(amount)
       yields.set(id, entry)
@@ -58,6 +59,8 @@ export interface YieldPlan {
   /** Totales del período importado, por billetera: lo que tenía Flujo y lo que pagó MP */
   totals: { walletId: string; flujo: number; mp: number }[]
   payments: number
+  /** Rendimientos que MP pagó a una reserva que Flujo no tenía esos días (no se cargan) */
+  unassigned: { day: ISODate; amount: number }[]
 }
 
 const yieldId = (walletId: string, day: ISODate) => `yield-${walletId}-${day}`
@@ -66,7 +69,10 @@ const yieldId = (walletId: string, day: ISODate) => `yield-${walletId}-${day}`
  * Reemplaza los rendimientos calculados por los que pagó Mercado Pago.
  * Cada pago se reparte entre los días que cubre en proporción a lo que había calculado
  * Flujo (así un pago de viernes a domingo queda en los tres días) y queda fijo (yieldManual).
- * Con dos billeteras, cada fila va a la que tenía el monto más parecido.
+ * Con dos billeteras, cada fila va a la que tenía el monto más parecido. Si una de las dos
+ * todavía no existía en Flujo esos días, la otra se queda con la fila más parecida a lo que
+ * calculó y la sobrante se informa en `unassigned` (antes se descartaba sin avisar y, al
+ * compararse contra cero, la cuenta podía quedarse con la fila de la reserva).
  */
 export function planYieldImport(report: Report, account: Wallet, reserve: Wallet | null, transactions: Transaction[], todayStr: ISODate): YieldPlan {
   const yieldsOf = (w: Wallet) => new Map(transactions.filter(t => t.walletId === w.id && t.isYield).map(t => [t.date, t]))
@@ -75,6 +81,7 @@ export function planYieldImport(report: Report, account: Wallet, reserve: Wallet
 
   const writes: Transaction[] = []
   const totals = new Map<string, { flujo: number; mp: number }>()
+  const unassigned: YieldPlan['unassigned'] = []
   let payments = 0
   let prev: ISODate | null = null
 
@@ -101,9 +108,20 @@ export function planYieldImport(report: Report, account: Wallet, reserve: Wallet
     const parts: [Wallet, number][] = []
     if (reserve && p.amounts.length === 2) {
       const [a, b] = p.amounts
-      const fa = calc(account, period(account)), fr = calc(reserve, period(reserve))
-      const straight = Math.abs(a - fa) + Math.abs(b - fr) <= Math.abs(b - fa) + Math.abs(a - fr)
-      parts.push([account, straight ? a : b], [reserve, straight ? b : a])
+      const da = period(account), dr = period(reserve)
+      if (da.length && dr.length) {
+        const fa = calc(account, da), fr = calc(reserve, dr)
+        const straight = Math.abs(a - fa) + Math.abs(b - fr) <= Math.abs(b - fa) + Math.abs(a - fr)
+        parts.push([account, straight ? a : b], [reserve, straight ? b : a])
+      } else if (da.length || dr.length) {
+        // Una de las dos no existía en Flujo esos días: la que sí existe se queda con la fila
+        // más parecida a lo que calculó, y la otra se informa en lugar de perderse en silencio
+        const [w, days] = da.length ? [account, da] : [reserve, dr]
+        const f = calc(w, days)
+        const mine = Math.abs(a - f) <= Math.abs(b - f) ? a : b
+        parts.push([w, mine])
+        unassigned.push({ day: p.day, amount: mine === a ? b : a })
+      }
     } else {
       parts.push([account, round2(p.amounts.reduce((s, x) => s + x, 0))])
     }
@@ -138,7 +156,7 @@ export function planYieldImport(report: Report, account: Wallet, reserve: Wallet
     }
     if (used) payments++
   }
-  return { writes, payments, totals: [...totals].map(([walletId, t]) => ({ walletId, ...t })) }
+  return { writes, payments, unassigned, totals: [...totals].map(([walletId, t]) => ({ walletId, ...t })) }
 }
 
 // ─── Movimientos ─────────────────────────────────────────────
