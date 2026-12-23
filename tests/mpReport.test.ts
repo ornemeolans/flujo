@@ -46,6 +46,11 @@ describe('reporte de Mercado Pago', () => {
     expect(report.moves).toHaveLength(9)
   })
 
+  it('un rendimiento que llega a la mañana (6:46 en Argentina) es del día anterior', () => {
+    const report = parseSettlementReport([HEAD, row('y', '', 109.9, '2026-12-04T05:46:37.000-04:00')].join('\n'))!
+    expect(report.yields.map(p => p.day)).toEqual(['2026-12-03'])
+  })
+
   it('rechaza un archivo que no es el reporte', () => {
     expect(parseSettlementReport('fecha,monto\n2026-11-01,100')).toBeNull()
     expect(parseSettlementReport('')).toBeNull()
@@ -76,6 +81,17 @@ describe('reporte de Mercado Pago', () => {
     // Volver a importar no cambia nada
     const again = planYieldImport(report, account, reserve, [...txs.filter(t => !plan.writes.some(w => w.id === t.id)), ...plan.writes], '2026-11-30')
     expect(again.writes).toEqual([])
+  })
+
+  it('si la reserva todavía no existía, la cuenta se queda con su fila y la otra se informa', () => {
+    const report = parseSettlementReport(CSV)!
+    const later: Wallet = { ...reserve, createdAt: '2026-11-20' }
+    // Lo calculado para la cuenta (2) se parece a la fila de 3, no a la de 90
+    const txs = [y('cuenta', '2026-11-08', 1), y('cuenta', '2026-11-09', 1), y('cuenta', '2026-11-10', 0.4), y('cuenta', '2026-11-11', 0.4)]
+    const plan = planYieldImport(report, account, later, txs, '2026-11-30')
+    expect(plan.totals).toEqual([{ walletId: 'cuenta', flujo: 2.8, mp: 3.5 }])
+    expect(plan.unassigned).toEqual([{ day: '2026-11-09', amount: 90 }, { day: '2026-11-11', amount: 30 }])
+    expect(plan.writes.every(t => t.walletId === 'cuenta')).toBe(true)
   })
 
   it('sin reserva, los dos rendimientos van a la cuenta', () => {

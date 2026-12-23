@@ -116,6 +116,13 @@ export default function ReconcileModal({ account, onClose }) {
                   : <p className={styles.ok}>✓ Ya coinciden con lo que pagó Mercado Pago.</p>}
               </>
             )}
+          {plan.unassigned.length > 0 && (
+            <p className={styles.notice} role="note">
+              Mercado Pago pagó {fmt2(plan.unassigned.reduce((s, u) => s + u.amount, 0))} de rendimientos a una reserva que Flujo no tenía esos días
+              ({formatDate(plan.unassigned[0].day)}{plan.unassigned.length > 1 ? ` al ${formatDate(plan.unassigned.at(-1).day)}` : ''}). No se cargaron:
+              si esa plata está en una billetera, elegila arriba como reserva.
+            </p>
+          )}
         </section>
       )}
 
